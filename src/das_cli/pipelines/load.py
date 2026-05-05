@@ -155,6 +155,9 @@ def run_load(
         pipeline_name="das_load",
         destination=dlt.destinations.duckdb(
             credentials=db_path,
+            # Preserve `<prefix>__<source>` literally. dlt 1.x normalizes "das__x" → "das_x" by
+            # default; we want the explicit double-underscore to reflect ADR-0008's prefix
+            # convention.
             enable_dataset_name_normalization=False,
         ),
         pipelines_dir=".dlt/pipelines",
