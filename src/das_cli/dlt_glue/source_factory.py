@@ -1,0 +1,124 @@
+"""Build dlt resources for P1 from `_source.yml` + ODCS contracts.
+
+See ADR-0003: P1 blob pattern.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Any
+
+import dlt
+from dlt.sources.helpers.rest_client import RESTClient
+from dlt.sources.helpers.rest_client.paginators import (
+    BasePaginator,
+    JSONLinkPaginator,
+)
+
+from das_cli.contracts.custom_properties import get_das_value
+from das_cli.contracts.loader import LoadedContract
+from das_cli.models.source_yml import SourceConfig
+
+
+class UnknownSourceTypeError(ValueError):
+    """Raised when `_source.yml.type` doesn't have a builder."""
+
+
+def _auth_headers(scfg: SourceConfig) -> dict[str, str]:
+    extras = scfg.auth.model_extra or {}
+    if scfg.auth.type == "bearer":
+        token = extras.get("token", "")
+        return {"Authorization": f"Bearer {token}"} if token else {}
+    if scfg.auth.type == "api_key":
+        key = extras.get("key", "")
+        header = extras.get("header", "X-API-Key")
+        return {header: key} if key else {}
+    return {}
+
+
+def _odata_path_for(contract: LoadedContract) -> str:
+    """Resolve the OData entity-set path for a resource.
+
+    Uses the type name from `das.spec_ref` if present, else the resource name
+    title-cased (best-effort).
+    """
+    spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")
+    if spec_ref and isinstance(spec_ref, dict):
+        type_name = spec_ref.get("type")
+        if type_name:
+            # OData entity sets are typically pluralized PascalCase. Use the
+            # type name + 's' as a default; user can override path resolution
+            # by editing `das.spec_ref` later.
+            return f"/{type_name}s"
+    return f"/{contract.resource_name}"
+
+
+def _build_odata_resources(
+    scfg: SourceConfig,
+    contracts: list[LoadedContract],
+    *,
+    source_name: str,
+) -> list[Any]:
+    base_url = scfg.endpoint.rstrip("/")
+    headers = _auth_headers(scfg)
+
+    out: list[Any] = []
+    for contract in contracts:
+        path = _odata_path_for(contract)
+        resource = _make_odata_resource(
+            base_url=base_url,
+            path=path,
+            resource_name=contract.resource_name,
+            cursor_field=get_das_value(contract.contract.custom_properties, "das.cursor"),
+            headers=headers,
+        )
+        out.append(resource)
+    return out
+
+
+def _make_odata_resource(
+    *,
+    base_url: str,
+    path: str,
+    resource_name: str,
+    cursor_field: str | None,
+    headers: dict[str, str],
+) -> Any:
+    @dlt.resource(  # type: ignore[misc]
+        name=resource_name,
+        write_disposition="append",
+        columns={"_data": {"data_type": "json", "nullable": False}},
+        primary_key=None,
+    )
+    def _gen() -> Iterator[dict[str, Any]]:
+        # See ADR-0003: blob pattern.
+        client = RESTClient(base_url=base_url, headers=headers)
+        # OData uses @odata.nextLink for full-URL pagination.
+        # JSONLinkPaginator follows the full next URL directly.
+        paginator: BasePaginator = JSONLinkPaginator(
+            next_url_path="@odata.nextLink",
+        )
+        for page in client.paginate(path=path, paginator=paginator):
+            items = page.json().get("value", page.json())
+            if not isinstance(items, list):
+                items = [items]
+            for item in items:
+                yield {"_data": item}
+
+    return _gen
+
+
+def build_extract_resources(
+    scfg: SourceConfig,
+    contracts: list[LoadedContract],
+    *,
+    source_name: str,
+) -> list[Any]:
+    """Build a list of dlt resources for P1 extraction."""
+    if scfg.type == "odata":
+        return _build_odata_resources(scfg, contracts, source_name=source_name)
+    if scfg.type in {"openapi", "rest"}:
+        return _build_odata_resources(
+            scfg, contracts, source_name=source_name
+        )  # same shape minus paginator quirks
+    raise UnknownSourceTypeError(f"No P1 builder for source type '{scfg.type}'")
