@@ -14,7 +14,6 @@ dependencies = [
     "pydantic>=2.7",
     "pyodata>=1.10",
     "datacontract-cli>=0.10",
-    "duckdb>=1.0",
     "requests>=2.31",
 ]
 
@@ -52,6 +51,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF"]
+ignore = ["B008"]
 
 [tool.mypy]
 strict = true
