@@ -245,6 +245,7 @@ app.add_typer(contract_app)
 
 @contract_app.command("bootstrap")
 def contract_bootstrap(
+    ctx: typer.Context,
     source: Annotated[str, typer.Argument(help="Source name (must exist under contracts/).")],
     from_: Annotated[
         str,
@@ -273,8 +274,99 @@ def contract_bootstrap(
 
     scfg = load_source_config(src_dir / "_source.yml")
 
-    if from_ != "spec":
-        die(f"--from {from_} is not supported in v0.1 (only 'spec').", code=USAGE)
+    if from_ not in {"spec", "sample"}:
+        die(f"--from {from_} is not supported. Choose: spec | sample.", code=USAGE)
+
+    if from_ == "sample":
+        import gzip
+        import json
+
+        from das_cli.bootstrap.sample import infer_contract_from_records
+        from das_cli.config import load_das_config
+        from das_cli.contracts.writer import write_contract as _write_contract
+
+        cfg = load_das_config(ctx.obj["config_path"] if ctx.obj else Path("das.yaml"))
+        bucket_url = cfg.landing.bucket_url
+        if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
+            landing_root = Path(bucket_url).expanduser()
+        else:
+            landing_root = Path(bucket_url)
+
+        landing_source = landing_root / source
+
+        # Determine resources: prefer existing contracts, fall back to landing subdirs.
+        # This means bootstrap --from sample works even before any contracts exist.
+        existing_contracts = list(src_dir.glob("*.odcs.yaml"))
+        if existing_contracts:
+            resource_names = [p.stem.removesuffix(".odcs") for p in existing_contracts]
+        else:
+            resource_names = (
+                [d.name for d in landing_source.iterdir() if d.is_dir()]
+                if landing_source.is_dir()
+                else []
+            )
+
+        sample_only_set: set[str] | None = None
+        if only:
+            sample_only_set = {n.strip() for n in only.split(",") if n.strip()}
+
+        written = 0
+        for rname in resource_names:
+            if sample_only_set and rname not in sample_only_set:
+                continue
+
+            rdir = landing_source / rname
+            if not rdir.exists():
+                info(f"  {rname}: no landing files found, skipping")
+                continue
+
+            # Collect up to 1,000 records from the most recent file(s).
+            all_files = sorted(
+                rdir.rglob("*.jsonl*"), key=lambda f: f.stat().st_mtime, reverse=True
+            )
+            records: list[dict[str, object]] = []
+            for fpath in all_files:
+                if len(records) >= 1000:
+                    break
+                try:
+                    if fpath.suffix == ".gz":
+                        with gzip.open(fpath, "rt", encoding="utf-8") as fh:
+                            for raw_line in fh:
+                                stripped = raw_line.strip()
+                                if stripped:
+                                    records.append(json.loads(stripped))
+                                if len(records) >= 1000:
+                                    break
+                    else:
+                        with fpath.open("r", encoding="utf-8") as fh:
+                            for raw_line in fh:
+                                stripped = raw_line.strip()
+                                if stripped:
+                                    records.append(json.loads(stripped))
+                                if len(records) >= 1000:
+                                    break
+                except Exception as exc:
+                    info(f"  {rname}: could not read {fpath.name}: {exc}")
+
+            if not records:
+                info(f"  {rname}: no records found in landing, skipping")
+                continue
+
+            loaded_contract = infer_contract_from_records(
+                records, source_name=source, resource_name=rname
+            )
+            target = src_dir / f"{rname}.odcs.yaml"
+            if target.exists() and not force:
+                die(f"{target} exists; use --force to overwrite", code=GENERIC)
+            if dry_run:
+                info(f"[dry-run] would write {target}")
+            else:
+                _write_contract(loaded_contract, target)
+                info(f"wrote {target}")
+                written += 1
+
+        success(f"bootstrap complete ({written} file{'s' if written != 1 else ''} written)")
+        return
 
     if scfg.spec.kind == "odata":
         metadata_url = scfg.spec.metadata_url
