@@ -494,7 +494,9 @@ def extract(
     for s in target_sources:
         header("extract", s)
         try:
-            summary = run_extract(source_name=s, config_path=config_path, only_resources=only)
+            summary = run_extract(
+                source_name=s, config_path=config_path, only_resources=only, limit=limit
+            )
         except Exception as e:
             from das_cli.output import warn
 

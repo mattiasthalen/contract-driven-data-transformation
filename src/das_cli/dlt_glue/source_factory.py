@@ -53,11 +53,20 @@ def _odata_path_for(contract: LoadedContract) -> str:
     return f"/{contract.resource_name}"
 
 
+def _limit_gen(gen: Iterator[dict[str, Any]], n: int) -> Iterator[dict[str, Any]]:
+    """Yield at most `n` items from `gen`."""
+    for i, item in enumerate(gen):
+        if i >= n:
+            return
+        yield item
+
+
 def _build_odata_resources(
     scfg: SourceConfig,
     contracts: list[LoadedContract],
     *,
     source_name: str,
+    limit: int | None = None,
 ) -> list[Any]:
     base_url = scfg.endpoint.rstrip("/")
     headers = _auth_headers(scfg)
@@ -71,6 +80,7 @@ def _build_odata_resources(
             resource_name=contract.resource_name,
             cursor_field=get_das_value(contract.contract.custom_properties, "das.cursor"),
             headers=headers,
+            limit=limit,
         )
         out.append(resource)
     return out
@@ -83,6 +93,7 @@ def _make_odata_resource(
     resource_name: str,
     cursor_field: str | None,
     headers: dict[str, str],
+    limit: int | None = None,
 ) -> Any:
     @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
         name=resource_name,
@@ -100,14 +111,22 @@ def _make_odata_resource(
         paginator: BasePaginator = JSONLinkPaginator(
             next_url_path="@odata.nextLink",
         )
-        for page in client.paginate(
-            path=path,
-            paginator=paginator,
-            data_selector="value",
-        ):
-            # page is PageData (a list of the extracted items)
-            for item in page:
-                yield {"_data": item}
+
+        def _raw_items() -> Iterator[dict[str, Any]]:
+            for page in client.paginate(
+                path=path,
+                paginator=paginator,
+                data_selector="value",
+            ):
+                # page is PageData (a list of the extracted items)
+                for item in page:
+                    yield {"_data": item}
+
+        source = _raw_items()
+        if limit is not None:
+            yield from _limit_gen(source, limit)
+        else:
+            yield from source
 
     return _gen
 
@@ -117,12 +136,13 @@ def build_extract_resources(
     contracts: list[LoadedContract],
     *,
     source_name: str,
+    limit: int | None = None,
 ) -> list[Any]:
     """Build a list of dlt resources for P1 extraction."""
     if scfg.type == "odata":
-        return _build_odata_resources(scfg, contracts, source_name=source_name)
+        return _build_odata_resources(scfg, contracts, source_name=source_name, limit=limit)
     if scfg.type in {"openapi", "rest"}:
-        return _build_odata_resources(
-            scfg, contracts, source_name=source_name
-        )  # same shape minus paginator quirks
+        # v0.1: openapi/rest reuse the OData builder. Real REST endpoint resolution and
+        # paginator selection is deferred to v0.2 (see ADR-0006 for the deferral rationale).
+        return _build_odata_resources(scfg, contracts, source_name=source_name, limit=limit)
     raise UnknownSourceTypeError(f"No P1 builder for source type '{scfg.type}'")

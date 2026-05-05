@@ -89,3 +89,32 @@ def test_extract_unknown_source_exits_usage(workspace: Path, cli_runner: CliRunn
     cli_runner.invoke(app, ["init"])
     result = cli_runner.invoke(app, ["extract", "nonexistent"])
     assert result.exit_code == 2
+
+
+def test_extract_limit_caps_records(workspace: Path, cli_runner: CliRunner) -> None:
+    """--limit 1 results in exactly one record landed even when the source returns multiple."""
+    _setup(workspace, cli_runner)
+    with responses.RequestsMock() as rsps:
+        rsps.add(
+            responses.GET,
+            "https://example.com/odata/v1/Products",
+            json=PRODUCTS_RESPONSE,  # returns 2 records
+            status=200,
+        )
+        result = cli_runner.invoke(app, ["extract", "x", "--limit", "1"])
+    assert result.exit_code == 0, result.stdout + (
+        result.stderr if hasattr(result, "stderr") else ""
+    )
+
+    products_dir = workspace / "landing" / "x" / "products"
+    assert products_dir.exists()
+
+    contents = []
+    for f in products_dir.rglob("*.jsonl*"):
+        text = gzip.decompress(f.read_bytes()).decode() if f.suffix == ".gz" else f.read_text()
+        for line in text.strip().splitlines():
+            contents.append(json.loads(line))
+
+    # Only the _data rows count; dlt may write metadata lines without _data.
+    data_rows = [row for row in contents if "_data" in row]
+    assert len(data_rows) == 1, f"expected 1 record, got {len(data_rows)}"

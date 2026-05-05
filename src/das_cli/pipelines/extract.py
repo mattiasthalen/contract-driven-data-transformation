@@ -18,6 +18,7 @@ def run_extract(
     source_name: str,
     config_path: Path | str,
     only_resources: list[str] | None = None,
+    limit: int | None = None,
 ) -> dict[str, Any]:
     """Run P1 for a single source. Returns a summary dict (rows per resource)."""
     cfg = load_das_config(config_path)
@@ -35,7 +36,7 @@ def run_extract(
     if not contracts:
         return {"resources": {}, "total_rows": 0}
 
-    resources = build_extract_resources(scfg, contracts, source_name=source_name)
+    resources = build_extract_resources(scfg, contracts, source_name=source_name, limit=limit)
 
     # Compose the landing path. v0.1 supports local paths; cloud bucket URLs
     # (s3://, gs://, az://) pass through verbatim to dlt's filesystem destination.
