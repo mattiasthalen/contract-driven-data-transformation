@@ -130,3 +130,72 @@ def init(
         info(f"wrote {gitignore.relative_to(cwd)}")
 
     success("workspace initialized")
+
+
+source_app = typer.Typer(name="source", help="Manage source connections.")
+app.add_typer(source_app)
+
+
+_VALID_SOURCE_TYPES = {"odata", "openapi", "rest", "sql", "filesystem"}
+_VALID_AUTH_TYPES = {"none", "bearer", "basic", "api_key"}
+
+
+def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
+    auth_block = "  type: none"
+    if auth_type == "bearer":
+        token_env = "TOKEN"
+        auth_block = f"  type: bearer\n" f"  token: \"{{{{ env_var('{token_env}') }}}}\""
+    elif auth_type == "basic":
+        auth_block = (
+            "  type: basic\n"
+            "  username: \"{{ env_var('USERNAME') }}\"\n"
+            "  password: \"{{ env_var('PASSWORD') }}\""
+        )
+    elif auth_type == "api_key":
+        auth_block = "  type: api_key\n" "  key: \"{{ env_var('API_KEY') }}\""
+
+    spec = ""
+    if source_type == "odata":
+        spec = "spec:\n" "  kind: odata\n" f"  metadata_url: {url.rstrip('/')}/$metadata\n"
+    elif source_type in {"openapi", "rest"}:
+        spec = "spec:\n" "  kind: openapi\n" f"  swagger_url: {url.rstrip('/')}/swagger.json\n"
+    else:
+        spec = "spec:\n  kind: none\n"
+
+    return (
+        f"type: {source_type}\n"
+        f"endpoint: {url}\n"
+        f"{spec}"
+        f"auth:\n{auth_block}\n"
+        f"ownership:\n  team: data-platform\n"
+    )
+
+
+@source_app.command("add")
+def source_add(
+    name: Annotated[str, typer.Argument(help="Source name (becomes contracts/<name>/).")],
+    type_: Annotated[
+        str, typer.Option("--type", help="Source type (odata|openapi|rest|sql|filesystem).")
+    ],
+    url: Annotated[str, typer.Option("--url", help="Source endpoint URL.")],
+    auth: Annotated[
+        str, typer.Option("--auth", help="Auth type (none|bearer|basic|api_key).")
+    ] = "none",
+) -> None:
+    """Scaffold contracts/<name>/_source.yml."""
+    from das_cli.exit_codes import GENERIC, USAGE
+    from das_cli.output import die, info, success
+
+    if type_ not in _VALID_SOURCE_TYPES:
+        die(f"Unknown --type '{type_}'. Choose from: {sorted(_VALID_SOURCE_TYPES)}", code=USAGE)
+    if auth not in _VALID_AUTH_TYPES:
+        die(f"Unknown --auth '{auth}'. Choose from: {sorted(_VALID_AUTH_TYPES)}", code=USAGE)
+
+    src_dir = Path("contracts") / name
+    if src_dir.exists():
+        die(f"Source already exists at {src_dir}", code=GENERIC)
+
+    src_dir.mkdir(parents=True, exist_ok=False)
+    (src_dir / "_source.yml").write_text(_source_yml_template(type_, url, auth))
+    info(f"wrote {src_dir}/_source.yml")
+    success(f"source '{name}' added")
