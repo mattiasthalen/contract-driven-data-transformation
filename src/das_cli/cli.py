@@ -315,3 +315,45 @@ def contract_bootstrap(
             written += 1
 
     success(f"bootstrap complete ({written} file{'s' if written != 1 else ''} written)")
+
+
+@contract_app.command("diff")
+def contract_diff(
+    source: Annotated[str, typer.Argument()],
+) -> None:
+    """Compare contracts against the live source spec."""
+    import requests
+
+    from das_cli.config import load_source_config
+    from das_cli.contracts.diff import diff_against_odata
+    from das_cli.contracts.loader import load_source_contracts
+    from das_cli.exit_codes import DRIFT_DETECTED, OK, USAGE
+    from das_cli.output import die, info, success, warn
+
+    src_dir = Path("contracts") / source
+    if not src_dir.is_dir():
+        die(f"Source '{source}' not found at {src_dir}", code=USAGE)
+
+    scfg = load_source_config(src_dir / "_source.yml")
+    local = load_source_contracts(src_dir)
+
+    if scfg.spec.kind == "odata":
+        metadata_url = scfg.spec.metadata_url
+        if not metadata_url:
+            die("OData source missing spec.metadata_url", code=USAGE)
+            return
+        resp = requests.get(metadata_url, timeout=30)
+        resp.raise_for_status()
+        diffs = diff_against_odata(local, resp.text)
+    else:
+        die(f"diff not implemented for spec.kind={scfg.spec.kind} in v0.1", code=USAGE)
+        return
+
+    if not diffs:
+        success("no drift")
+        raise typer.Exit(code=OK)
+
+    for d in diffs:
+        warn(f"{d.kind}: {d.resource}{('.' + d.column) if d.column else ''} — {d.message}")
+    info(f"{len(diffs)} drift item(s)")
+    raise typer.Exit(code=DRIFT_DETECTED)
