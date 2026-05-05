@@ -56,7 +56,8 @@ def test_adventureworks_bootstrap_extract_load(workspace: Path, cli_runner: CliR
 
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
-        count = db.execute('SELECT COUNT(*) FROM "das__adventureworks".products').fetchone()[0]
+        row = db.execute('SELECT COUNT(*) FROM "das__adventureworks".products').fetchone()
+        count = row[0] if row is not None else 0
     finally:
         db.close()
     assert count >= 1, "expected at least one product row"
