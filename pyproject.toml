@@ -61,3 +61,4 @@ files = ["src", "tests"]
 [[tool.mypy.overrides]]
 module = ["pyodata.*", "datacontract.*"]
 ignore_missing_imports = true
+
