@@ -143,11 +143,11 @@ def test_load_a_b_a_preserved(workspace: Path, cli_runner: CliRunner) -> None:
     assert [r[0] for r in rows] == ["A", "B", "A"]
 
 
-def test_load_drift_fails(workspace: Path, cli_runner: CliRunner) -> None:
-    """Extra source-side fields not in the contract are silently dropped by projection.
+def test_load_extra_fields_dropped_by_projection(workspace: Path, cli_runner: CliRunner) -> None:
+    """Source-side fields not in the contract are silently dropped by the projection layer.
 
-    dlt's data_type=freeze enforces type compatibility for contract-declared columns
-    once the destination table exists (see test_schema_contract_freeze.py for that path).
+    This is by design — explicit type drift is the failing case, tested in
+    test_freeze_rejects_changed_type (see tests/integration/test_schema_contract_freeze.py).
     """
     _setup_workspace(workspace, cli_runner)
     _write_landing(
