@@ -1,9 +1,9 @@
 """Bootstrap ODCS contracts from an OpenAPI document.
 
-For v0.1 we walk OpenAPI's components.schemas directly. The plan calls for
-delegation to datacontract-cli (ADR-0006); we keep the in-process walker as
-the implementation, with a clear extension point for delegation when
-datacontract-cli's import surface stabilizes for our needs.
+Walks `components.schemas` directly and emits ODCS v3 documents. See ADR-0006
+for the rationale: walking the JSON document in-process gives us full control
+over post-processing (snake_case, primary key inference, das.* customProperties)
+without coupling to an external import tool's release cadence.
 """
 
 from __future__ import annotations
