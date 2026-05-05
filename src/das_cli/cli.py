@@ -90,7 +90,7 @@ defaults:
   write_disposition: append
   change_detection: row_hash
   schema_contract:
-    tables: freeze
+    tables: evolve
     columns: freeze
     data_type: freeze
 """

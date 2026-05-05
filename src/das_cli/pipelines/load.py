@@ -28,15 +28,11 @@ from das_cli.pipelines.change_detection import (
 from das_cli.pipelines.row_hash import compute_row_hash
 
 # See ADR-0012: schema_contract: freeze.
-# Deviation: tables=evolve allows dlt to create the destination table on first load;
-# the tables=freeze mode in SCHEMA_CONTRACT_FREEZE would block that.  Our own
-# drift check (below) provides the same first-load protection.  Once the schema
-# exists, columns=freeze / data_type=freeze reject any structural evolution.
-_RESOURCE_SCHEMA_CONTRACT: dict[str, str] = {
-    "tables": "evolve",
-    "columns": "freeze",
-    "data_type": "freeze",
-}
+# `tables` is always "evolve" — it allows dlt to create the destination table on first load;
+# tables=freeze would block that. The user cannot override `tables` in v0.1 (see ADR-0012:
+# evolve is the only safe value given dlt's first-load behavior).
+# `columns` and `data_type` are user-configurable via das.yaml defaults.schema_contract.
+_TABLES_MODE = "evolve"
 
 
 def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
@@ -92,6 +88,7 @@ def _build_load_resource(
     primary_key: list[str],
     db_path: str,
     dataset: str,
+    schema_contract: dict[str, str],
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
@@ -101,7 +98,7 @@ def _build_load_resource(
         write_disposition="append",
         primary_key=primary_key or None,
         columns=cols,
-        schema_contract=_RESOURCE_SCHEMA_CONTRACT,
+        schema_contract=schema_contract,
     )
     def _gen() -> Iterator[dict[str, Any]]:
         # Load latest hashes from destination for this resource.
@@ -165,6 +162,15 @@ def run_load(
 
     summary: dict[str, Any] = {"sources": {}}
 
+    # Build schema_contract from user config. `tables` is always "evolve" — it cannot be
+    # user-overridden because tables=freeze blocks legitimate first-load table creation (ADR-0012).
+    # `columns` and `data_type` are effective user knobs for v0.1.
+    schema_contract: dict[str, str] = {
+        "tables": _TABLES_MODE,
+        "columns": cfg.defaults.schema_contract.columns,
+        "data_type": cfg.defaults.schema_contract.data_type,
+    }
+
     bucket_url = cfg.landing.bucket_url
     if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
         landing_root = Path(bucket_url).expanduser()
@@ -192,6 +198,7 @@ def run_load(
                 primary_key=primary_keys_for(c.contract),
                 db_path=db_path,
                 dataset=dataset,
+                schema_contract=schema_contract,
             )
             resources.append(res)
             dataset_per_resource.append((res, dataset))

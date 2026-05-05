@@ -65,3 +65,33 @@ def test_target_destination_required() -> None:
     payload = {**VALID, "target": {"credentials": {}}}
     with pytest.raises(ValidationError):
         DasConfig.model_validate(payload)
+
+
+def test_schema_contract_discard_value_accepted() -> None:
+    """discard_value is a valid schema_contract mode and should be accepted by the model."""
+    payload = {
+        **VALID,
+        "defaults": {
+            **VALID["defaults"],
+            "schema_contract": {
+                "tables": "evolve",
+                "columns": "freeze",
+                "data_type": "discard_value",
+            },
+        },
+    }
+    cfg = DasConfig.model_validate(payload)
+    assert cfg.defaults.schema_contract.data_type == "discard_value"
+    assert cfg.defaults.schema_contract.columns == "freeze"
+    # tables is always evolve in practice; the model just holds what the user wrote
+    assert cfg.defaults.schema_contract.tables == "evolve"
+
+
+def test_schema_contract_defaults_are_evolve_for_tables() -> None:
+    """Default schema_contract.tables is evolve to match the runtime behaviour."""
+    from das_cli.models.das_yaml import SchemaContractConfig
+
+    sc = SchemaContractConfig()
+    assert sc.tables == "evolve"
+    assert sc.columns == "freeze"
+    assert sc.data_type == "freeze"

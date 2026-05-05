@@ -35,7 +35,7 @@ class DatasetConfig(BaseModel):
 
 class SchemaContractConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    tables: SchemaContractMode = "freeze"
+    tables: SchemaContractMode = "evolve"
     columns: SchemaContractMode = "freeze"
     data_type: SchemaContractMode = "freeze"
 
