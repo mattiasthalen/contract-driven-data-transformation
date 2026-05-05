@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from xml.etree import ElementTree
 
-from das_cli.bootstrap.naming import snake_case
+from das_cli.bootstrap.naming import pluralize, snake_case
 from das_cli.contracts.loader import LoadedContract
 from das_cli.contracts.odcs import (
     CustomProperty,
@@ -42,16 +42,6 @@ _EDM_TO_LOGICAL: dict[str, tuple[str, str | None]] = {
 }
 
 _CURSOR_HINTS = ("ModifiedDate", "LastModified", "UpdatedAt", "UpdatedDate")
-
-
-def _pluralize(name: str) -> str:
-    """Very simple pluralizer for resource names (Product → products)."""
-    snake = snake_case(name)
-    if snake.endswith("s"):
-        return snake
-    if snake.endswith("y") and not snake.endswith(("ay", "ey", "iy", "oy", "uy")):
-        return snake[:-1] + "ies"
-    return snake + "s"
 
 
 def _logical_for(
@@ -107,7 +97,7 @@ def _build_contract(entity: ElementTree.Element, source_name: str) -> LoadedCont
         _build_property(p, key_names=key_names) for p in entity.findall("edm:Property", _NS)
     ]
 
-    resource_name = _pluralize(type_name)
+    resource_name = pluralize(type_name)
     contract = OdcsContract(
         apiVersion="v3.0.0",
         kind="DataContract",

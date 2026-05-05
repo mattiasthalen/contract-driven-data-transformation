@@ -1,4 +1,4 @@
-from das_cli.bootstrap.naming import snake_case
+from das_cli.bootstrap.naming import pluralize, snake_case
 
 
 def test_camel_case() -> None:
@@ -26,3 +26,37 @@ def test_with_digits() -> None:
 
 def test_empty() -> None:
     assert snake_case("") == ""
+
+
+# --- pluralize ---
+
+
+def test_pluralize_common() -> None:
+    assert pluralize("Product") == "products"
+    assert pluralize("Order") == "orders"
+    assert pluralize("Customer") == "customers"
+
+
+def test_pluralize_already_plural() -> None:
+    assert pluralize("Products") == "products"
+    assert pluralize("orders") == "orders"
+
+
+def test_pluralize_ends_in_y_consonant() -> None:
+    # y after consonant → ies
+    assert pluralize("Category") == "categories"
+    assert pluralize("City") == "cities"
+
+
+def test_pluralize_ends_in_y_vowel() -> None:
+    # y after vowel → keep y + s
+    assert pluralize("Day") == "days"
+    assert pluralize("Key") == "keys"
+    assert pluralize("Boy") == "boys"
+
+
+def test_pluralize_camel_case_input() -> None:
+    # CamelCase is snake-cased first
+    assert pluralize("SalesOrder") == "sales_orders"
+    # WorkflowStatus → workflow_status → ends in "s" → treated as already plural
+    assert pluralize("WorkflowStatus") == "workflow_status"

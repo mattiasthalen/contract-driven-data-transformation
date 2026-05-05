@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from das_cli.bootstrap.naming import snake_case
+from das_cli.bootstrap.naming import pluralize, snake_case
 from das_cli.contracts.loader import LoadedContract
 from das_cli.contracts.odcs import (
     CustomProperty,
@@ -43,15 +43,6 @@ _TYPE_TO_LOGICAL: dict[str, tuple[str, str | None]] = {
 }
 
 _CURSOR_HINTS = ("modified_at", "modified_date", "last_modified", "updated_at", "updated_date")
-
-
-def _pluralize(name: str) -> str:
-    snake = snake_case(name)
-    if snake.endswith("s"):
-        return snake
-    if snake.endswith("y") and not snake.endswith(("ay", "ey", "iy", "oy", "uy")):
-        return snake[:-1] + "ies"
-    return snake + "s"
 
 
 def _logical_for(prop: dict[str, Any]) -> tuple[str, str | None]:
@@ -104,7 +95,7 @@ def _build_contract(
         for name, sub in properties_obj.items()
     ]
 
-    resource_name = _pluralize(schema_name)
+    resource_name = pluralize(schema_name)
     cursor = _pick_cursor(properties)
     cps: list[CustomProperty] = [
         CustomProperty(
