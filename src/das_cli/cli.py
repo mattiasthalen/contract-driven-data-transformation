@@ -218,3 +218,22 @@ def validate(ctx: typer.Context) -> None:
     for issue in issues:
         warn(f"{issue.path}: {issue.message}")
     raise typer.Exit(code=VALIDATION_FAILURE)
+
+
+@app.command()
+def doctor(ctx: typer.Context) -> None:
+    """Check connectivity, auth, and target writability."""
+    from das_cli.doctor import run_doctor
+    from das_cli.exit_codes import DOCTOR_FAILURE, OK
+    from das_cli.output import success, warn
+
+    config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
+    issues = run_doctor(config_path)
+
+    if not issues:
+        success("workspace healthy")
+        raise typer.Exit(code=OK)
+
+    for issue in issues:
+        warn(f"{issue.component}: {issue.message}")
+    raise typer.Exit(code=DOCTOR_FAILURE)
