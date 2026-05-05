@@ -199,3 +199,22 @@ def source_add(
     (src_dir / "_source.yml").write_text(_source_yml_template(type_, url, auth))
     info(f"wrote {src_dir}/_source.yml")
     success(f"source '{name}' added")
+
+
+@app.command()
+def validate(ctx: typer.Context) -> None:
+    """Validate das.yaml + every contract under contracts/."""
+    from das_cli.contracts.validator import validate_workspace
+    from das_cli.exit_codes import OK, VALIDATION_FAILURE
+    from das_cli.output import success, warn
+
+    config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
+    issues = validate_workspace(config_path)
+
+    if not issues:
+        success("workspace valid")
+        raise typer.Exit(code=OK)
+
+    for issue in issues:
+        warn(f"{issue.path}: {issue.message}")
+    raise typer.Exit(code=VALIDATION_FAILURE)
