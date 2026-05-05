@@ -416,3 +416,41 @@ def extract(
         raise typer.Exit(code=PIPELINE_FAILURE)
     success("extract complete")
     raise typer.Exit(code=OK)
+
+
+@app.command()
+def load(
+    ctx: typer.Context,
+    source: Annotated[str | None, typer.Argument()] = None,
+    resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
+) -> None:
+    """P2: load ./landing/ → DuckDB with contract enforcement."""
+    from das_cli.exit_codes import OK, PIPELINE_FAILURE, USAGE
+    from das_cli.output import die, header, success
+
+    config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
+
+    if source is not None:
+        contracts_root = config_path.parent / "contracts"
+        if not (contracts_root / source).is_dir():
+            die(f"Source '{source}' not found", code=USAGE)
+
+    only = list(resource) if resource else None
+
+    header("load", source or "all sources")
+    from das_cli.pipelines.load import run_load
+
+    try:
+        run_load(
+            config_path=config_path,
+            only_source=source,
+            only_resources=only,
+        )
+    except Exception as e:
+        from das_cli.output import warn
+
+        warn(f"load failed: {e}")
+        raise typer.Exit(code=PIPELINE_FAILURE) from e
+
+    success("load complete")
+    raise typer.Exit(code=OK)
