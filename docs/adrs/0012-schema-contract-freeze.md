@@ -34,7 +34,7 @@ Drift detection in v0.1 is a composition of three mechanisms:
 
 - **Full `freeze` everywhere.** Blocks legitimate first loads. Workable only with a pre-pass that primes the pipeline's saved schema with `evolve`, then locks it. Adds a stateful setup step for no safety gain over what `data_type: freeze` already gives us.
 - **`discard_value` / `discard_row`.** Silently drops drifted data — data loss without alarms. Rejected.
-- **Pre-projection drift check** (an explicit `_check_schema_drift` that errors on extra source-side fields). Initially implemented in P2; removed because it conflicts with the projection model (extra fields are *supposed* to be dropped, not error). The function remains as a no-op stub to preserve a future hook.
+- **Pre-projection drift check** (an explicit `_check_schema_drift` that errors on extra source-side fields). Initially implemented in P2; removed because it conflicts with the projection model (extra fields are *supposed* to be dropped, not error).
 - **Per-resource opt-out.** Premature; if a resource truly can't conform, that's a contract bug.
 
 ## Consequences

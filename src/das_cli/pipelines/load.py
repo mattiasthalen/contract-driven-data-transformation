@@ -39,26 +39,6 @@ _RESOURCE_SCHEMA_CONTRACT: dict[str, str] = {
 }
 
 
-def _physical_names_for(contract: LoadedContract) -> set[str]:
-    """Return the set of physicalNames (falling back to name) for all contract properties."""
-    out: set[str] = set()
-    for prop in contract.contract.primary_schema.properties:
-        out.add(prop.physicalName or prop.name)
-    return out
-
-
-def _check_schema_drift(raw: dict[str, Any], allowed_physical: set[str], table: str) -> None:
-    """No-op: extra source fields are silently dropped by projection.
-
-    dlt's data_type=freeze enforces type compatibility for contract-declared
-    columns once the destination table exists.  Extra source-side fields that
-    are not in the contract are simply not emitted by _project_record, so no
-    explicit rejection is needed here.
-
-    See ADR-0012: schema_contract: freeze.
-    """
-
-
 def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
     """Project one record through the contract — physicalName → name."""
     schema = contract.contract.primary_schema
@@ -115,7 +95,6 @@ def _build_load_resource(
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
-    allowed_physical = _physical_names_for(contract)
 
     @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
         name=table_name,
@@ -142,8 +121,6 @@ def _build_load_resource(
         def _projected_iter() -> Iterator[dict[str, Any]]:
             for line in _iter_landing(landing_dir):
                 raw = line.get("_data", line)
-                # See ADR-0012: reject unmapped fields (schema drift).
-                _check_schema_drift(raw, allowed_physical, table_name)
                 projected = _project_record(raw, contract)
                 projected["_row_hash"] = compute_row_hash(raw, exclude=hash_exclude)
                 yield projected
