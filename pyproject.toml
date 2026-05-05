@@ -13,7 +13,6 @@ dependencies = [
     "rich>=13.7",
     "pydantic>=2.7",
     "pyodata>=1.10",
-    "datacontract-cli>=0.10",
     "requests>=2.31",
 ]
 
@@ -62,7 +61,7 @@ python_version = "3.12"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pyodata.*", "datacontract.*"]
+module = ["pyodata.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
