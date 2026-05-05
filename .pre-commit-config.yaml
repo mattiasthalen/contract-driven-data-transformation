@@ -9,7 +9,7 @@ repos:
     rev: v1.10.0
     hooks:
       - id: mypy
-        additional_dependencies: [pydantic, types-PyYAML, types-requests]
+        additional_dependencies: [pydantic, types-PyYAML, types-requests, typer]
   - repo: local
     hooks:
       - id: pytest-quick
