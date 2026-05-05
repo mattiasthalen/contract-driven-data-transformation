@@ -1,8 +1,9 @@
 from typing import Any
 
 import pytest
-from das_cli.contracts.odcs import OdcsContract
 from pydantic import ValidationError
+
+from das_cli.contracts.odcs import OdcsContract
 
 VALID: dict[str, Any] = {
     "apiVersion": "v3.0.0",

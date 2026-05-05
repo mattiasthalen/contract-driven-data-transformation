@@ -2,8 +2,9 @@ from pathlib import Path
 
 import pytest
 import responses
-from das_cli.cli import app
 from typer.testing import CliRunner
+
+from das_cli.cli import app
 
 
 def test_doctor_passes_clean_workspace(workspace: Path, cli_runner: CliRunner) -> None:

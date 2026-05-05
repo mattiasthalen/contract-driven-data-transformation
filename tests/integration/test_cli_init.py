@@ -1,8 +1,9 @@
 from pathlib import Path
 
 import yaml
-from das_cli.cli import app
 from typer.testing import CliRunner
+
+from das_cli.cli import app
 
 
 def test_init_creates_das_yaml_and_dirs(workspace: Path, cli_runner: CliRunner) -> None:

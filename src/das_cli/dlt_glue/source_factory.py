@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import dlt
-from dlt.sources.helpers.rest_client import RESTClient
+from dlt.sources.helpers.rest_client import RESTClient  # type: ignore[attr-defined]
 from dlt.sources.helpers.rest_client.paginators import (
     BasePaginator,
     JSONLinkPaginator,
@@ -84,7 +84,7 @@ def _make_odata_resource(
     cursor_field: str | None,
     headers: dict[str, str],
 ) -> Any:
-    @dlt.resource(  # type: ignore[misc]
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
         name=resource_name,
         write_disposition="append",
         columns={"_data": {"data_type": "json", "nullable": False}},

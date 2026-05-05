@@ -1,4 +1,5 @@
 import pytest
+
 from das_cli.contracts.custom_properties import (
     KNOWN_CONTRACT_KEYS,
     KNOWN_PROPERTY_KEYS,

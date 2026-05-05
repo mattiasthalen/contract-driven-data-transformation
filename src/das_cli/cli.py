@@ -144,7 +144,7 @@ def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
     auth_block = "  type: none"
     if auth_type == "bearer":
         token_env = "TOKEN"
-        auth_block = f"  type: bearer\n" f"  token: \"{{{{ env_var('{token_env}') }}}}\""
+        auth_block = f"  type: bearer\n  token: \"{{{{ env_var('{token_env}') }}}}\""
     elif auth_type == "basic":
         auth_block = (
             "  type: basic\n"
@@ -152,13 +152,13 @@ def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
             "  password: \"{{ env_var('PASSWORD') }}\""
         )
     elif auth_type == "api_key":
-        auth_block = "  type: api_key\n" "  key: \"{{ env_var('API_KEY') }}\""
+        auth_block = "  type: api_key\n  key: \"{{ env_var('API_KEY') }}\""
 
     spec = ""
     if source_type == "odata":
-        spec = "spec:\n" "  kind: odata\n" f"  metadata_url: {url.rstrip('/')}/$metadata\n"
+        spec = f"spec:\n  kind: odata\n  metadata_url: {url.rstrip('/')}/$metadata\n"
     elif source_type in {"openapi", "rest"}:
-        spec = "spec:\n" "  kind: openapi\n" f"  swagger_url: {url.rstrip('/')}/swagger.json\n"
+        spec = f"spec:\n  kind: openapi\n  swagger_url: {url.rstrip('/')}/swagger.json\n"
     else:
         spec = "spec:\n  kind: none\n"
 

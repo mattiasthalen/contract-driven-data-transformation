@@ -1,6 +1,7 @@
 import pytest
-from das_cli.jinja_env import MissingEnvVarError, render_template
 from jinja2 import TemplateAssertionError
+
+from das_cli.jinja_env import MissingEnvVarError, render_template
 
 
 def test_env_var_renders_when_set(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import yaml
+
 from das_cli.contracts.loader import LoadedContract, load_contract
 from das_cli.contracts.odcs import (
     CustomProperty,

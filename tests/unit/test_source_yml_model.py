@@ -1,8 +1,9 @@
 from typing import Any
 
 import pytest
-from das_cli.models.source_yml import SourceConfig
 from pydantic import ValidationError
+
+from das_cli.models.source_yml import SourceConfig
 
 VALID: dict[str, Any] = {
     "type": "odata",

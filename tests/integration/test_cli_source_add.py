@@ -1,8 +1,9 @@
 from pathlib import Path
 
 import yaml
-from das_cli.cli import app
 from typer.testing import CliRunner
+
+from das_cli.cli import app
 
 
 def test_source_add_creates_source_yml(workspace: Path, cli_runner: CliRunner) -> None:

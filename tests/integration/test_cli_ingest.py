@@ -2,8 +2,9 @@ from pathlib import Path
 
 import duckdb
 import responses
-from das_cli.cli import app
 from typer.testing import CliRunner
+
+from das_cli.cli import app
 
 METADATA = """\
 <?xml version="1.0" encoding="UTF-8"?>

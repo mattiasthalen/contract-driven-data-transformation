@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+
 from das_cli.bootstrap.odata import bootstrap_odata_contracts
 
 

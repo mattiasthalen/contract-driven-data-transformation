@@ -1,8 +1,9 @@
 from typing import Any
 
 import pytest
-from das_cli.models.das_yaml import DasConfig
 from pydantic import ValidationError
+
+from das_cli.models.das_yaml import DasConfig
 
 VALID: dict[str, Any] = {
     "target": {

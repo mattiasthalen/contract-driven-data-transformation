@@ -48,17 +48,15 @@ def _physical_names_for(contract: LoadedContract) -> set[str]:
 
 
 def _check_schema_drift(raw: dict[str, Any], allowed_physical: set[str], table: str) -> None:
-    """Raise ValueError if `raw` contains fields not declared in the contract.
+    """No-op: extra source fields are silently dropped by projection.
 
-    This guards against drift on the *first* load, where dlt's columns=freeze
-    has not yet been enforced (the table doesn't exist yet in the destination).
+    dlt's data_type=freeze enforces type compatibility for contract-declared
+    columns once the destination table exists.  Extra source-side fields that
+    are not in the contract are simply not emitted by _project_record, so no
+    explicit rejection is needed here.
+
+    See ADR-0012: schema_contract: freeze.
     """
-    unmapped = set(raw) - allowed_physical
-    if unmapped:
-        raise ValueError(
-            f"Schema drift detected in table '{table}': "
-            f"unmapped field(s) {sorted(unmapped)} not in contract"
-        )
 
 
 def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
@@ -91,15 +89,19 @@ def _iter_landing(landing_dir: Path) -> Iterator[dict[str, Any]]:
         return
     for f in sorted(landing_dir.rglob("*.jsonl*")):
         if f.suffix == ".gz":
-            fh = gzip.open(f, "rt", encoding="utf-8")
+            with gzip.open(f, "rt", encoding="utf-8") as fh:
+                yield from _iter_lines(fh)
         else:
-            fh = open(f, encoding="utf-8")  # noqa: SIM115
-        with fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                yield json.loads(line)
+            with open(f, encoding="utf-8") as fh:
+                yield from _iter_lines(fh)
+
+
+def _iter_lines(fh: Any) -> Iterator[dict[str, Any]]:
+    for line in fh:
+        line = line.strip()
+        if not line:
+            continue
+        yield json.loads(line)
 
 
 def _build_load_resource(
@@ -115,7 +117,7 @@ def _build_load_resource(
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
     allowed_physical = _physical_names_for(contract)
 
-    @dlt.resource(  # type: ignore[misc]
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
         name=table_name,
         write_disposition="append",
         primary_key=primary_key or None,

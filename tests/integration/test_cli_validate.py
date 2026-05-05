@@ -1,8 +1,9 @@
 from pathlib import Path
 
 import pytest
-from das_cli.cli import app
 from typer.testing import CliRunner
+
+from das_cli.cli import app
 
 PRODUCTS_OK = """\
 apiVersion: v3.0.0

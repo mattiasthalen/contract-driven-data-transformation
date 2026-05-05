@@ -1,4 +1,5 @@
 import pytest
+
 from das_cli.contracts.loader import LoadedContract
 from das_cli.contracts.odcs import (
     CustomProperty,

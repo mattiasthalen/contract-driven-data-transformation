@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from das_cli.bootstrap.openapi import bootstrap_openapi_contracts
 
 

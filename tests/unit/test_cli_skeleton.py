@@ -1,5 +1,6 @@
-from das_cli.cli import app
 from typer.testing import CliRunner
+
+from das_cli.cli import app
 
 runner = CliRunner()
 
