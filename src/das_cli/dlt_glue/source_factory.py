@@ -95,14 +95,18 @@ def _make_odata_resource(
         client = RESTClient(base_url=base_url, headers=headers)
         # OData uses @odata.nextLink for full-URL pagination.
         # JSONLinkPaginator follows the full next URL directly.
+        # data_selector="value" extracts the OData value array; paginate()
+        # returns PageData (a list of extracted items), not the raw Response.
         paginator: BasePaginator = JSONLinkPaginator(
             next_url_path="@odata.nextLink",
         )
-        for page in client.paginate(path=path, paginator=paginator):
-            items = page.json().get("value", page.json())
-            if not isinstance(items, list):
-                items = [items]
-            for item in items:
+        for page in client.paginate(
+            path=path,
+            paginator=paginator,
+            data_selector="value",
+        ):
+            # page is PageData (a list of the extracted items)
+            for item in page:
                 yield {"_data": item}
 
     return _gen

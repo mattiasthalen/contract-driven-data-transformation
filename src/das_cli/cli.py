@@ -357,3 +357,62 @@ def contract_diff(
         warn(f"{d.kind}: {d.resource}{('.' + d.column) if d.column else ''} — {d.message}")
     info(f"{len(diffs)} drift item(s)")
     raise typer.Exit(code=DRIFT_DETECTED)
+
+
+@app.command()
+def extract(
+    ctx: typer.Context,
+    source: Annotated[str | None, typer.Argument()] = None,
+    resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
+    full: Annotated[bool, typer.Option("--full", help="Ignore cursor; full reload.")] = False,
+    limit: Annotated[int | None, typer.Option("--limit")] = None,
+) -> None:
+    """P1: pull raw data into ./landing/."""
+    from das_cli.contracts.loader import discover_sources
+    from das_cli.exit_codes import OK, PIPELINE_FAILURE, USAGE
+    from das_cli.output import die, header, info, success
+
+    config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
+    contracts_root = config_path.parent / "contracts"
+    sources = discover_sources(contracts_root) if source is None else None
+
+    target_sources: list[str]
+    if source is None:
+        if not sources:
+            die("No sources found in contracts/", code=USAGE)
+        target_sources = [s.name for s in (sources or [])]
+    else:
+        target_sources = [source]
+        if not (contracts_root / source).is_dir():
+            die(f"Source '{source}' not found", code=USAGE)
+
+    only = list(resource) if resource else None
+    if full:
+        # Best-effort: drop the extract pipeline state for these sources.
+        import shutil
+
+        for s in target_sources:
+            state_dir = Path(".dlt/pipelines") / f"das_extract__{s}"
+            if state_dir.exists():
+                shutil.rmtree(state_dir)
+
+    failed = False
+    from das_cli.pipelines.extract import run_extract
+
+    for s in target_sources:
+        header("extract", s)
+        try:
+            summary = run_extract(source_name=s, config_path=config_path, only_resources=only)
+        except Exception as e:
+            from das_cli.output import warn
+
+            warn(f"{s}: extract failed: {e}")
+            failed = True
+            continue
+        for rname, count in summary["resources"].items():
+            info(f"  {rname}: {count} rows")
+
+    if failed:
+        raise typer.Exit(code=PIPELINE_FAILURE)
+    success("extract complete")
+    raise typer.Exit(code=OK)
