@@ -454,3 +454,33 @@ def load(
 
     success("load complete")
     raise typer.Exit(code=OK)
+
+
+@app.command()
+def ingest(
+    ctx: typer.Context,
+    source: Annotated[str | None, typer.Argument()] = None,
+    resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
+) -> None:
+    """Run extract followed by load. Exit code = worst of the two."""
+    from das_cli.exit_codes import OK
+    from das_cli.output import header, success
+
+    header("ingest", source or "all sources")
+
+    # Forward to extract first.
+    try:
+        extract(ctx=ctx, source=source, resource=resource, full=False, limit=None)
+    except typer.Exit as e:
+        if e.exit_code != OK:
+            raise typer.Exit(code=e.exit_code) from None
+
+    # Then load.
+    try:
+        load(ctx=ctx, source=source, resource=resource)
+    except typer.Exit as e:
+        if e.exit_code != OK:
+            raise typer.Exit(code=e.exit_code) from None
+
+    success("ingest complete")
+    raise typer.Exit(code=OK)
