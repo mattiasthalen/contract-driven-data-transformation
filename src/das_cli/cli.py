@@ -68,3 +68,65 @@ def _root(
     ctx.obj["config_path"] = config or Path("das.yaml")
     ctx.obj["quiet"] = quiet
     ctx.obj["verbose"] = verbose
+
+
+DAS_YAML_TEMPLATE = """\
+target:
+  destination: duckdb
+  credentials:
+    database: "{{ env_var('DAS_TARGET_DB', './das.duckdb') }}"
+
+landing:
+  bucket_url: "{{ env_var('DAS_LANDING_URL', './landing') }}"
+  credentials: {}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: freeze
+    columns: freeze
+    data_type: freeze
+"""
+
+GITIGNORE_TEMPLATE = """\
+.dlt/
+landing/
+das.duckdb
+*.duckdb.wal
+"""
+
+
+@app.command()
+def init(
+    force: Annotated[bool, typer.Option("--force", help="Overwrite existing das.yaml")] = False,
+) -> None:
+    """Scaffold a das-cli workspace in the current directory."""
+    from das_cli.exit_codes import GENERIC
+    from das_cli.output import die, info, success
+
+    cwd = Path.cwd()
+    das_yaml = cwd / "das.yaml"
+    if das_yaml.exists() and not force:
+        die(f"das.yaml already exists at {das_yaml}. Use --force to overwrite.", code=GENERIC)
+
+    das_yaml.write_text(DAS_YAML_TEMPLATE)
+    info(f"wrote {das_yaml.relative_to(cwd)}")
+
+    contracts_dir = cwd / "contracts"
+    contracts_dir.mkdir(exist_ok=True)
+    (contracts_dir / ".gitkeep").touch()
+    info(f"created {contracts_dir.relative_to(cwd)}/")
+
+    gitignore = cwd / ".gitignore"
+    if not gitignore.exists():
+        gitignore.write_text(GITIGNORE_TEMPLATE)
+        info(f"wrote {gitignore.relative_to(cwd)}")
+
+    success("workspace initialized")
