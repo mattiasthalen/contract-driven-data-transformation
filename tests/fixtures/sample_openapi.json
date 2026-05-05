@@ -1,0 +1,38 @@
+{
+  "openapi": "3.0.0",
+  "info": {"title": "Sample", "version": "1.0"},
+  "paths": {
+    "/Customers": {
+      "get": {
+        "operationId": "getCustomers",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {"$ref": "#/components/schemas/Customer"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Customer": {
+        "type": "object",
+        "required": ["customerId", "companyName"],
+        "properties": {
+          "customerId": {"type": "string"},
+          "companyName": {"type": "string"},
+          "creditLimit": {"type": "number", "format": "double"},
+          "modifiedAt": {"type": "string", "format": "date-time"}
+        }
+      }
+    }
+  }
+}
