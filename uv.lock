@@ -402,7 +402,6 @@ source = { editable = "." }
 dependencies = [
     { name = "datacontract-cli" },
     { name = "dlt", extra = ["duckdb", "filesystem", "parquet"] },
-    { name = "duckdb" },
     { name = "jinja2" },
     { name = "pydantic" },
     { name = "pyodata" },
@@ -429,7 +428,6 @@ dev = [
 requires-dist = [
     { name = "datacontract-cli", specifier = ">=0.10" },
     { name = "dlt", extras = ["duckdb", "filesystem", "parquet"], specifier = ">=1.0" },
-    { name = "duckdb", specifier = ">=1.0" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyodata", specifier = ">=1.10" },
