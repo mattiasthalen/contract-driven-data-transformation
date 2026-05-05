@@ -237,3 +237,81 @@ def doctor(ctx: typer.Context) -> None:
     for issue in issues:
         warn(f"{issue.component}: {issue.message}")
     raise typer.Exit(code=DOCTOR_FAILURE)
+
+
+contract_app = typer.Typer(name="contract", help="Manage resource contracts.")
+app.add_typer(contract_app)
+
+
+@contract_app.command("bootstrap")
+def contract_bootstrap(
+    source: Annotated[str, typer.Argument(help="Source name (must exist under contracts/).")],
+    from_: Annotated[
+        str,
+        typer.Option("--from", help="Bootstrap source: spec | sample"),
+    ] = "spec",
+    only: Annotated[
+        str | None,
+        typer.Option("--only", help="Comma-separated resource names to limit output."),
+    ] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    force: Annotated[bool, typer.Option("--force")] = False,
+) -> None:
+    """Generate ODCS contracts for a source from its spec or a sample."""
+    import requests
+
+    from das_cli.bootstrap.odata import bootstrap_odata_contracts
+    from das_cli.bootstrap.openapi import bootstrap_openapi_contracts
+    from das_cli.config import load_source_config
+    from das_cli.contracts.writer import write_contract
+    from das_cli.exit_codes import GENERIC, USAGE
+    from das_cli.output import die, info, success
+
+    src_dir = Path("contracts") / source
+    if not src_dir.is_dir():
+        die(f"Source '{source}' not found at {src_dir}", code=USAGE)
+
+    scfg = load_source_config(src_dir / "_source.yml")
+
+    if from_ != "spec":
+        die(f"--from {from_} is not supported in v0.1 (only 'spec').", code=USAGE)
+
+    if scfg.spec.kind == "odata":
+        metadata_url = scfg.spec.metadata_url
+        if not metadata_url:
+            die("OData source missing spec.metadata_url", code=USAGE)
+            return
+        resp = requests.get(metadata_url, timeout=30)
+        resp.raise_for_status()
+        loaded = bootstrap_odata_contracts(resp.text, source_name=source)
+    elif scfg.spec.kind == "openapi":
+        swagger_url = scfg.spec.swagger_url
+        if not swagger_url:
+            die("OpenAPI source missing spec.swagger_url", code=USAGE)
+            return
+        resp = requests.get(swagger_url, timeout=30)
+        resp.raise_for_status()
+        loaded = bootstrap_openapi_contracts(resp.json(), source_name=source)
+    else:
+        die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
+        return
+
+    only_set: set[str] | None = None
+    if only:
+        only_set = {n.strip() for n in only.split(",") if n.strip()}
+
+    written = 0
+    for c in loaded:
+        if only_set and c.resource_name not in only_set:
+            continue
+        target = src_dir / f"{c.resource_name}.odcs.yaml"
+        if target.exists() and not force:
+            die(f"{target} exists; use --force to overwrite", code=GENERIC)
+        if dry_run:
+            info(f"[dry-run] would write {target}")
+        else:
+            write_contract(c, target)
+            info(f"wrote {target}")
+            written += 1
+
+    success(f"bootstrap complete ({written} file{'s' if written != 1 else ''} written)")
