@@ -317,3 +317,35 @@ def test_load_loaded_at_ge_extracted_at(workspace: Path, cli_runner: CliRunner) 
         assert (bad[0] if bad else 0) == 0
     finally:
         conn.close()
+
+
+def test_load_mixed_layout_landing_cohabits(workspace: Path, cli_runner: CliRunner) -> None:
+    """Flat-layout legacy files and partitioned new files can coexist in landing."""
+    _setup_workspace(workspace, cli_runner)
+    # Legacy flat-layout file (pre-v0.1.3 shape).
+    _write_landing(workspace, [{"ProductId": 1, "Name": "Legacy"}])
+    # New partitioned file with a different load_id (different extract day).
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 2, "Name": "Partitioned"}],
+        extracted_on="2024-06-01",
+        load_id="1717200000",
+    )
+
+    result = cli_runner.invoke(app, ["load", "x"])
+    assert result.exit_code == 0, result.output
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        rows = conn.execute(
+            'SELECT name, _extracted_on FROM "das__x".products ORDER BY name'
+        ).fetchall()
+    finally:
+        conn.close()
+    # Both rows present; each has its own _extracted_on derived from its own _dlt_load_id.
+    assert len(rows) == 2
+    names = {r[0] for r in rows}
+    assert names == {"Legacy", "Partitioned"}
+    # The partitioned-file row must reflect its _dlt_load_id (1717200000 → 2024-06-01).
+    by_name = dict(rows)
+    assert by_name["Partitioned"] == date(2024, 6, 1)
