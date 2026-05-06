@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from das_cli.progress import resolve_mode
+import pytest
+
+from das_cli.progress import progress, resolve_mode
 
 
 def test_quiet_wins_over_verbose() -> None:
@@ -25,9 +27,6 @@ def test_default_tty_uses_rich() -> None:
 
 def test_default_non_tty_uses_plain() -> None:
     assert resolve_mode(quiet=False, verbose=False, isatty=False) == ("plain", None)
-
-
-from das_cli.progress import progress
 
 
 def test_silent_progress_is_passthrough() -> None:
@@ -68,9 +67,6 @@ def test_silent_wrap_propagates_exceptions() -> None:
             raise AssertionError("expected RuntimeError")
 
 
-import pytest
-
-
 def test_plain_writes_start_and_finish_lines(capsys: pytest.CaptureFixture[str]) -> None:
     with progress(["customers"], mode="plain") as h:
         out = list(h.wrap("customers", iter([{"x": 1}, {"x": 2}, {"x": 3}])))
@@ -86,9 +82,8 @@ def test_plain_writes_failure_line_on_exception(capsys: pytest.CaptureFixture[st
         yield {"x": 1}
         raise RuntimeError("boom")
 
-    with pytest.raises(RuntimeError, match="boom"):
-        with progress(["orders"], mode="plain") as h:
-            list(h.wrap("orders", boom()))
+    with pytest.raises(RuntimeError, match="boom"), progress(["orders"], mode="plain") as h:
+        list(h.wrap("orders", boom()))
     captured = capsys.readouterr()
     text = captured.out + captured.err
     assert "orders: started" in text

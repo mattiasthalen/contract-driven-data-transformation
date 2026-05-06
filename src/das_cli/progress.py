@@ -6,11 +6,11 @@ See docs/superpowers/specs/2026-05-06-progress-bars-design.md.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-
-from das_cli import output
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
+
+from das_cli import output
 
 T = TypeVar("T")
 
