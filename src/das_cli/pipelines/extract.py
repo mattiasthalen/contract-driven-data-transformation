@@ -11,6 +11,7 @@ import dlt
 from das_cli.config import load_das_config, load_source_config
 from das_cli.contracts.loader import load_source_contracts
 from das_cli.dlt_glue.source_factory import build_extract_resources
+from das_cli.progress import ProgressHandle
 
 
 def run_extract(
@@ -19,6 +20,8 @@ def run_extract(
     config_path: Path | str,
     only_resources: list[str] | None = None,
     limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
+    dlt_progress: str | None = None,
 ) -> dict[str, Any]:
     """Run P1 for a single source. Returns a summary dict (rows per resource)."""
     cfg = load_das_config(config_path)
@@ -36,7 +39,13 @@ def run_extract(
     if not contracts:
         return {"resources": {}, "total_rows": 0}
 
-    resources = build_extract_resources(scfg, contracts, source_name=source_name, limit=limit)
+    resources = build_extract_resources(
+        scfg,
+        contracts,
+        source_name=source_name,
+        limit=limit,
+        progress_handle=progress_handle,
+    )
 
     # Compose the landing path. v0.1 supports local paths; cloud bucket URLs
     # (s3://, gs://, az://) pass through verbatim to dlt's filesystem destination.
@@ -47,7 +56,7 @@ def run_extract(
     # See ADR-0013 for partition rationale.
     bucket_url = cfg.landing.bucket_url.rstrip("/")
 
-    pipeline = dlt.pipeline(
+    pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name=f"das_extract__{source_name}",
         destination=dlt.destinations.filesystem(
             bucket_url=bucket_url,
@@ -60,6 +69,7 @@ def run_extract(
         ),
         dataset_name=source_name,
         pipelines_dir=".dlt/pipelines",
+        progress=dlt_progress,
     )
 
     pipeline.run(resources, loader_file_format="jsonl")

@@ -18,6 +18,7 @@ from dlt.sources.helpers.rest_client.paginators import (
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.loader import LoadedContract
 from das_cli.models.source_yml import SourceConfig
+from das_cli.progress import ProgressHandle
 
 
 class UnknownSourceTypeError(ValueError):
@@ -67,6 +68,7 @@ def _build_odata_resources(
     *,
     source_name: str,
     limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
 ) -> list[Any]:
     base_url = scfg.endpoint.rstrip("/")
     headers = _auth_headers(scfg)
@@ -81,6 +83,7 @@ def _build_odata_resources(
             cursor_field=get_das_value(contract.contract.custom_properties, "das.cursor"),
             headers=headers,
             limit=limit,
+            progress_handle=progress_handle,
         )
         out.append(resource)
     return out
@@ -94,6 +97,7 @@ def _make_odata_resource(
     cursor_field: str | None,
     headers: dict[str, str],
     limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
 ) -> Any:
     @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
         name=resource_name,
@@ -124,9 +128,10 @@ def _make_odata_resource(
 
         source = _raw_items()
         if limit is not None:
-            yield from _limit_gen(source, limit)
-        else:
-            yield from source
+            source = _limit_gen(source, limit)
+        if progress_handle is not None:
+            source = progress_handle.wrap(resource_name, source)
+        yield from source
 
     return _gen
 
@@ -137,12 +142,25 @@ def build_extract_resources(
     *,
     source_name: str,
     limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
 ) -> list[Any]:
     """Build a list of dlt resources for P1 extraction."""
     if scfg.type == "odata":
-        return _build_odata_resources(scfg, contracts, source_name=source_name, limit=limit)
+        return _build_odata_resources(
+            scfg,
+            contracts,
+            source_name=source_name,
+            limit=limit,
+            progress_handle=progress_handle,
+        )
     if scfg.type in {"openapi", "rest"}:
         # v0.1: openapi/rest reuse the OData builder. Real REST endpoint resolution and
         # paginator selection is deferred to v0.2 (see ADR-0006 for the deferral rationale).
-        return _build_odata_resources(scfg, contracts, source_name=source_name, limit=limit)
+        return _build_odata_resources(
+            scfg,
+            contracts,
+            source_name=source_name,
+            limit=limit,
+            progress_handle=progress_handle,
+        )
     raise UnknownSourceTypeError(f"No P1 builder for source type '{scfg.type}'")

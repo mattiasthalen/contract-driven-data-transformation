@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
+import pytest
 from typer.testing import CliRunner
 
 from das_cli.cli import app
@@ -342,3 +343,29 @@ def test_load_mixed_layout_landing_cohabits(workspace: Path, cli_runner: CliRunn
     # The partitioned-file row must reflect its _dlt_load_id (1717200000 → 2024-06-01).
     by_name = dict(rows)
     assert by_name["Partitioned"] == date(2024, 6, 1)
+
+
+def _setup_workspace_with_landing(workspace: Path, runner: CliRunner) -> None:
+    """Stage a workspace with one contract + one landing JSONL file (2 rows)."""
+    _setup_workspace(workspace, runner)
+    _write_landing(workspace, [{"ProductId": 1, "Name": "A"}, {"ProductId": 2, "Name": "B"}])
+
+
+def test_load_plain_mode_emits_per_resource_lines(
+    workspace: Path, cli_runner: CliRunner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Plain mode for load: per-resource start/finish lines."""
+    from das_cli.pipelines.load import run_load
+    from das_cli.progress import progress
+
+    _setup_workspace_with_landing(workspace, cli_runner)
+
+    with progress({"products": 2}, mode="plain") as h:
+        run_load(
+            config_path=workspace / "das.yaml",
+            progress_handle=h,
+            dlt_progress=None,
+        )
+    out = capsys.readouterr().out
+    assert "products: started" in out
+    assert "products: 2 rows" in out
