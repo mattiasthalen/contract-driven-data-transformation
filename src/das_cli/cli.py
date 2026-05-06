@@ -84,7 +84,7 @@ contracts:
   root: ./contracts
 
 dataset:
-  prefix: das
+  prefix: das          # set to null (or omit) for no prefix; dataset = source name
 
 defaults:
   write_disposition: append

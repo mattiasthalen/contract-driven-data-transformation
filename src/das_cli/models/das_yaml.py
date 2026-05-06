@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ChangeDetection = Literal["row_hash", "none"]
 WriteDisposition = Literal["append", "merge", "replace"]
@@ -31,6 +31,14 @@ class ContractsConfig(BaseModel):
 class DatasetConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     prefix: str | None = None
+
+    @field_validator("prefix", mode="before")
+    @classmethod
+    def _normalize_none(cls, v: object) -> object:
+        """Treat case-insensitive "", "none", "null" (with whitespace) as no-prefix."""
+        if isinstance(v, str) and v.strip().lower() in {"", "none", "null"}:
+            return None
+        return v
 
 
 class SchemaContractConfig(BaseModel):

@@ -95,3 +95,39 @@ def test_schema_contract_defaults_are_evolve_for_tables() -> None:
     assert sc.tables == "evolve"
     assert sc.columns == "freeze"
     assert sc.data_type == "freeze"
+
+
+@pytest.mark.parametrize(
+    "raw_prefix, expected",
+    [
+        ("das", "das"),
+        ("custom", "custom"),
+        (None, None),
+    ],
+)
+def test_dataset_prefix_pass_through(raw_prefix: object, expected: object) -> None:
+    """Real prefixes and real None must survive the validator unchanged."""
+    payload = {**VALID, "dataset": {"prefix": raw_prefix}}
+    cfg = DasConfig.model_validate(payload)
+    assert cfg.dataset.prefix == expected
+
+
+@pytest.mark.parametrize(
+    "raw_prefix",
+    [
+        "",
+        "none",
+        "None",
+        "NONE",
+        "null",
+        "Null",
+        "NULL",
+        "  none  ",
+        "\tnull\n",
+    ],
+)
+def test_dataset_prefix_string_none_normalizes_to_none(raw_prefix: str) -> None:
+    """Strings that mean "no prefix" — ""/none/null in any case, with whitespace — normalize to None."""
+    payload = {**VALID, "dataset": {"prefix": raw_prefix}}
+    cfg = DasConfig.model_validate(payload)
+    assert cfg.dataset.prefix is None
