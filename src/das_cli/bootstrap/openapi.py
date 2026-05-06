@@ -44,6 +44,90 @@ _TYPE_TO_LOGICAL: dict[str, tuple[str, str | None]] = {
 
 _CURSOR_HINTS = ("modified_at", "modified_date", "last_modified", "updated_at", "updated_date")
 
+_WRAPPER_KEYS = ("value", "data", "results")
+
+
+def _resolve_ref(document: dict[str, Any], ref: str) -> dict[str, Any] | None:
+    """Resolve a `#/components/schemas/X` ref against the OpenAPI document."""
+    if not ref.startswith("#/"):
+        return None
+    parts = ref[2:].split("/")
+    node: Any = document
+    for p in parts:
+        if not isinstance(node, dict) or p not in node:
+            return None
+        node = node[p]
+    return node if isinstance(node, dict) else None
+
+
+def _schema_name_from_ref(ref: str) -> str | None:
+    """Return `X` from `#/components/schemas/X`, or None."""
+    prefix = "#/components/schemas/"
+    return ref[len(prefix) :] if ref.startswith(prefix) else None
+
+
+def _classify_response_schema(
+    schema: dict[str, Any], document: dict[str, Any]
+) -> tuple[str | None, str | None]:
+    """Return `(schema_name, response_path)` if recognised, else `(None, None)`."""
+    if "$ref" in schema:
+        resolved = _resolve_ref(document, schema["$ref"])
+        if resolved is None:
+            return (None, None)
+        return _classify_response_schema(resolved, document)
+
+    if schema.get("type") == "array":
+        items = schema.get("items", {})
+        ref = items.get("$ref")
+        if ref:
+            return (_schema_name_from_ref(ref), None)
+        return (None, None)
+
+    if schema.get("type") == "object":
+        props = schema.get("properties", {})
+        for key in _WRAPPER_KEYS:
+            sub = props.get(key)
+            if isinstance(sub, dict) and sub.get("type") == "array":
+                items = sub.get("items", {})
+                ref = items.get("$ref")
+                if ref:
+                    return (_schema_name_from_ref(ref), f"$.{key}")
+        return (None, None)
+
+    return (None, None)
+
+
+def _index_paths_by_schema(
+    document: dict[str, Any],
+) -> dict[str, list[tuple[str, str | None]]]:
+    """Walk `paths.*.get` and index `(path, response_path)` by schema name."""
+    index: dict[str, list[tuple[str, str | None]]] = {}
+    for path, item in (document.get("paths") or {}).items():
+        if not isinstance(item, dict):
+            continue
+        op = item.get("get")
+        if not isinstance(op, dict):
+            continue
+        responses = op.get("responses") or {}
+        for code, resp in responses.items():
+            if not (str(code).startswith("2") and isinstance(resp, dict)):
+                continue
+            content = resp.get("content") or {}
+            for media in content.values():
+                if not isinstance(media, dict):
+                    continue
+                schema = media.get("schema")
+                if not isinstance(schema, dict):
+                    continue
+                schema_name, response_path = _classify_response_schema(
+                    schema, document
+                )
+                if schema_name:
+                    index.setdefault(schema_name, []).append((path, response_path))
+                break
+            break
+    return index
+
 
 def _logical_for(prop: dict[str, Any]) -> tuple[str, str | None]:
     t = prop.get("type", "string")
@@ -86,7 +170,11 @@ def _pick_cursor(properties: list[OdcsProperty]) -> str | None:
 
 
 def _build_contract(
-    schema_name: str, schema: dict[str, Any], *, source_name: str
+    schema_name: str,
+    schema: dict[str, Any],
+    *,
+    source_name: str,
+    paths_index: dict[str, list[tuple[str, str | None]]] | None = None,
 ) -> LoadedContract:
     required_set = set(schema.get("required", []))
     properties_obj = schema.get("properties", {})
@@ -105,6 +193,18 @@ def _build_contract(
     ]
     if cursor:
         cps.append(CustomProperty(property="das.cursor", value=cursor))
+
+    # See ADR-0014: emit das.endpoint when paths-walker found exactly one match.
+    if paths_index is not None:
+        matches = paths_index.get(schema_name, [])
+        if len(matches) == 1:
+            path, response_path = matches[0]
+            cps.append(
+                CustomProperty(
+                    property="das.endpoint",
+                    value={"path": path, "response_path": response_path},
+                )
+            )
 
     contract = OdcsContract(
         apiVersion="v3.0.0",
@@ -139,9 +239,14 @@ def bootstrap_openapi_contracts(
 ) -> list[LoadedContract]:
     """Walk components.schemas and emit one LoadedContract per object schema."""
     schemas = document.get("components", {}).get("schemas", {})
+    paths_index = _index_paths_by_schema(document)
     out: list[LoadedContract] = []
     for name, schema in schemas.items():
         if schema.get("type") != "object":
             continue
-        out.append(_build_contract(name, schema, source_name=source_name))
+        out.append(
+            _build_contract(
+                name, schema, source_name=source_name, paths_index=paths_index
+            )
+        )
     return out

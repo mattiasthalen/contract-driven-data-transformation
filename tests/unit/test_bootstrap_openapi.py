@@ -65,3 +65,131 @@ def test_cursor_heuristic(sample_doc: dict[str, Any]) -> None:
     cursor = next((p for p in cust.contract.custom_properties if p.property == "das.cursor"), None)
     assert cursor is not None
     assert cursor.value == "modified_at"
+
+
+def test_emits_endpoint_for_unambiguous_bare_array(sample_doc: dict[str, Any]) -> None:
+    contracts = bootstrap_openapi_contracts(sample_doc, source_name="northwind")
+    cust = _by_name(contracts, "customers")
+    ep = next(
+        (p for p in cust.contract.custom_properties if p.property == "das.endpoint"),
+        None,
+    )
+    assert ep is not None
+    assert ep.value == {"path": "/Customers", "response_path": None}
+
+
+def test_no_endpoint_for_ambiguous_schema(sample_doc: dict[str, Any]) -> None:
+    contracts = bootstrap_openapi_contracts(sample_doc, source_name="northwind")
+    orders = _by_name(contracts, "orders")
+    ep = next(
+        (p for p in orders.contract.custom_properties if p.property == "das.endpoint"),
+        None,
+    )
+    assert ep is None
+
+
+def test_no_endpoint_for_zero_path_schema(sample_doc: dict[str, Any]) -> None:
+    contracts = bootstrap_openapi_contracts(sample_doc, source_name="northwind")
+    regions = _by_name(contracts, "regions")
+    ep = next(
+        (p for p in regions.contract.custom_properties if p.property == "das.endpoint"),
+        None,
+    )
+    assert ep is None
+
+
+def test_emits_endpoint_for_unambiguous_wrapper_object() -> None:
+    """Schema referenced by exactly one path returning {value: [Item]}."""
+    doc = {
+        "openapi": "3.0.0",
+        "info": {"title": "x", "version": "1"},
+        "paths": {
+            "/Items": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "ok",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "value": {
+                                                "type": "array",
+                                                "items": {
+                                                    "$ref": "#/components/schemas/Item"
+                                                },
+                                            }
+                                        },
+                                    }
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "Item": {
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {"id": {"type": "string"}},
+                }
+            }
+        },
+    }
+    contracts = bootstrap_openapi_contracts(doc, source_name="x")
+    item = _by_name(contracts, "items")
+    ep = next(
+        p for p in item.contract.custom_properties if p.property == "das.endpoint"
+    )
+    assert ep.value == {"path": "/Items", "response_path": "$.value"}
+
+
+def test_data_wrapper_recognised() -> None:
+    doc = {
+        "openapi": "3.0.0",
+        "info": {"title": "x", "version": "1"},
+        "paths": {
+            "/Items": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "ok",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "data": {
+                                                "type": "array",
+                                                "items": {
+                                                    "$ref": "#/components/schemas/Item"
+                                                },
+                                            }
+                                        },
+                                    }
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "Item": {
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {"id": {"type": "string"}},
+                }
+            }
+        },
+    }
+    contracts = bootstrap_openapi_contracts(doc, source_name="x")
+    item = _by_name(contracts, "items")
+    ep = next(
+        p for p in item.contract.custom_properties if p.property == "das.endpoint"
+    )
+    assert ep.value == {"path": "/Items", "response_path": "$.data"}
