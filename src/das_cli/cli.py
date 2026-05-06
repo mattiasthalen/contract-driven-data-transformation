@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Annotated
 
@@ -95,11 +96,30 @@ defaults:
     data_type: freeze
 """
 
-GITIGNORE_TEMPLATE = """\
+GITIGNORE_SECRETS_BLOCK = """\
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+"""
+
+GITIGNORE_TEMPLATE = (
+    """\
 .dlt/
 landing/
 das.duckdb
 *.duckdb.wal
+
+"""
+    + GITIGNORE_SECRETS_BLOCK
+)
+
+ENV_TEMPLATE = """\
+# Workspace overrides (defaults work; uncomment to override)
+# DAS_TARGET_DB=./das.duckdb
+# DAS_LANDING_URL=./landing
+
+# Source credentials — populated by `das source add`
 """
 
 
@@ -128,6 +148,20 @@ def init(
     if not gitignore.exists():
         gitignore.write_text(GITIGNORE_TEMPLATE)
         info(f"wrote {gitignore.relative_to(cwd)}")
+    elif _gitignore_already_covers_env(gitignore.read_text()):
+        info(".gitignore already ignores .env; not modified")
+    else:
+        existing = gitignore.read_text()
+        sep = "" if existing.endswith("\n") else "\n"
+        gitignore.write_text(existing + sep + "\n" + GITIGNORE_SECRETS_BLOCK)
+        info("appended secrets block to .gitignore")
+
+    env_path = cwd / ".env"
+    if env_path.exists():
+        info(".env exists; not modified")
+    else:
+        env_path.write_text(ENV_TEMPLATE)
+        info(f"wrote {env_path.relative_to(cwd)}")
 
     success("workspace initialized")
 
@@ -139,20 +173,90 @@ app.add_typer(source_app)
 _VALID_SOURCE_TYPES = {"odata", "openapi", "rest", "sql", "filesystem"}
 _VALID_AUTH_TYPES = {"none", "bearer", "basic", "api_key"}
 
+_NON_ALNUM_RE = re.compile(r"[^A-Z0-9]+")
 
-def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
+
+def _source_env_prefix(name: str) -> str:
+    """Normalize a source name into an uppercase env-var prefix.
+
+    Replaces any run of non-alphanumerics with a single underscore and
+    strips leading/trailing underscores. Returns "" if the name has no
+    alphanumeric characters; callers should treat that as a usage error.
+    """
+    upper = name.upper()
+    collapsed = _NON_ALNUM_RE.sub("_", upper)
+    return collapsed.strip("_")
+
+
+def _gitignore_already_covers_env(text: str) -> bool:
+    """Return True if `text` contains a non-comment line equal to `.env`.
+
+    Only the unqualified `.env` pattern satisfies the contract; `.env.*`,
+    `!.env.example`, and comments are ignored. Used by `das init` to decide
+    whether a pre-existing `.gitignore` already protects the user's secrets.
+    """
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or line.startswith("!"):
+            continue
+        if line == ".env":
+            return True
+    return False
+
+
+def _append_source_env_block(env_path: Path, name: str, auth_type: str) -> str:
+    """Append a per-source secrets block to `.env`, creating the file if missing.
+
+    Idempotent: if a line equal to `# <name> (<auth_type>)` is already present
+    in `.env`, this is a no-op. Returns one of:
+      "wrote"    — created `.env` and added the block
+      "appended" — existing `.env` got the block
+      "skipped"  — block already present
+      "noop"     — auth_type == "none"; nothing to do
+    """
+    if auth_type == "none":
+        return "noop"
+
+    prefix = _source_env_prefix(name)
+    if auth_type == "bearer":
+        var_lines = [f"{prefix}__TOKEN="]
+    elif auth_type == "basic":
+        var_lines = [f"{prefix}__USERNAME=", f"{prefix}__PASSWORD="]
+    elif auth_type == "api_key":
+        var_lines = [f"{prefix}__API_KEY="]
+    else:
+        return "noop"  # defensive — _VALID_AUTH_TYPES already gates this
+
+    header = f"# {name} ({auth_type})"
+    block = "\n" + header + "\n" + "\n".join(var_lines) + "\n"
+
+    if not env_path.exists():
+        env_path.write_text(ENV_TEMPLATE + block)
+        return "wrote"
+
+    existing = env_path.read_text()
+    for raw_line in existing.splitlines():
+        if raw_line.strip() == header:
+            return "skipped"
+
+    sep = "" if existing.endswith("\n") else "\n"
+    env_path.write_text(existing + sep + block)
+    return "appended"
+
+
+def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) -> str:
+    prefix = _source_env_prefix(name)
     auth_block = "  type: none"
     if auth_type == "bearer":
-        token_env = "TOKEN"
-        auth_block = f"  type: bearer\n  token: \"{{{{ env_var('{token_env}') }}}}\""
+        auth_block = f"  type: bearer\n  token: \"{{{{ env_var('{prefix}__TOKEN') }}}}\""
     elif auth_type == "basic":
         auth_block = (
             "  type: basic\n"
-            "  username: \"{{ env_var('USERNAME') }}\"\n"
-            "  password: \"{{ env_var('PASSWORD') }}\""
+            f"  username: \"{{{{ env_var('{prefix}__USERNAME') }}}}\"\n"
+            f"  password: \"{{{{ env_var('{prefix}__PASSWORD') }}}}\""
         )
     elif auth_type == "api_key":
-        auth_block = "  type: api_key\n  key: \"{{ env_var('API_KEY') }}\""
+        auth_block = f"  type: api_key\n  key: \"{{{{ env_var('{prefix}__API_KEY') }}}}\""
 
     spec = ""
     if source_type == "odata":
@@ -195,9 +299,26 @@ def source_add(
     if src_dir.exists():
         die(f"Source already exists at {src_dir}", code=GENERIC)
 
+    if auth != "none" and not _source_env_prefix(name):
+        die(
+            f"Source name '{name}' has no alphanumeric characters; "
+            "cannot derive an env-var prefix.",
+            code=USAGE,
+        )
+
     src_dir.mkdir(parents=True, exist_ok=False)
-    (src_dir / "_source.yml").write_text(_source_yml_template(type_, url, auth))
+    (src_dir / "_source.yml").write_text(_source_yml_template(name, type_, url, auth))
     info(f"wrote {src_dir}/_source.yml")
+
+    env_path = Path(".env")
+    status = _append_source_env_block(env_path, name, auth)
+    if status == "wrote":
+        info(f"wrote {env_path}")
+    elif status == "appended":
+        info(f"appended {name} block to {env_path}")
+    elif status == "skipped":
+        info(f"{env_path} already contains {name} block; not modified")
+
     success(f"source '{name}' added")
 
 
