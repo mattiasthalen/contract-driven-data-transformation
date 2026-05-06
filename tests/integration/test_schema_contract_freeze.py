@@ -47,7 +47,14 @@ def _write_landing(workspace: Path, records: list[dict[str, object]]) -> None:
     landing = workspace / "landing" / "x" / "products"
     landing.mkdir(parents=True, exist_ok=True)
     out = landing / "1.jsonl.gz"
-    payload = "\n".join(json.dumps({"_data": r}) for r in records) + "\n"
+    # Include _dlt_load_id so the load pipeline can derive _extracted_at.
+    payload = (
+        "\n".join(
+            json.dumps({"_data": r, "_dlt_load_id": "1700000000", "_dlt_id": f"id-{i}"})
+            for i, r in enumerate(records)
+        )
+        + "\n"
+    )
     with gzip.open(out, "wt") as f:
         f.write(payload)
 

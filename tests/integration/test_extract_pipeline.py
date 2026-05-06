@@ -1,5 +1,7 @@
 import gzip
 import json
+import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 import responses
@@ -118,3 +120,30 @@ def test_extract_limit_caps_records(workspace: Path, cli_runner: CliRunner) -> N
     # Only the _data rows count; dlt may write metadata lines without _data.
     data_rows = [row for row in contents if "_data" in row]
     assert len(data_rows) == 1, f"expected 1 record, got {len(data_rows)}"
+
+
+def test_extract_writes_hive_partitioned_layout(workspace: Path, cli_runner: CliRunner) -> None:
+    """Files land at <source>/<resource>/_extracted_on=YYYY-MM-DD/<load_id>.<file_id>.jsonl.gz."""
+    _setup(workspace, cli_runner)
+    with responses.RequestsMock() as rsps:
+        rsps.add(
+            responses.GET,
+            "https://example.com/odata/v1/Products",
+            json=PRODUCTS_RESPONSE,
+            status=200,
+        )
+        result = cli_runner.invoke(app, ["extract", "x"])
+    assert result.exit_code == 0, result.stdout
+
+    products_dir = workspace / "landing" / "x" / "products"
+    assert products_dir.exists()
+
+    files = list(products_dir.rglob("*.jsonl.gz"))
+    assert files, "expected at least one jsonl.gz file"
+
+    today = datetime.now(UTC).date().isoformat()
+    pattern = re.compile(rf"_extracted_on={today}$")
+    parents = {f.parent.name for f in files}
+    assert any(
+        pattern.match(p) for p in parents
+    ), f"no file under _extracted_on={today}/ — found parents: {parents}"

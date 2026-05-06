@@ -54,12 +54,20 @@ def _column_hint(prop: OdcsProperty) -> dict[str, Any]:
 def build_dlt_columns(contract: OdcsContract) -> dict[str, dict[str, Any]]:
     """Build dlt's `columns` dict from an ODCS contract.
 
-    Always appends a `_row_hash: text NOT NULL` column. See ADR-0004.
+    Always appends five metadata columns. See ADR-0004 (row_hash) and ADR-0013
+    (load-date semantics):
+      - _extracted_at / _extracted_on  (per-row, derived from landing _dlt_load_id)
+      - _loaded_at    / _loaded_on     (per-load, derived from dlt.current.load_package_state)
+      - _row_hash                       (per-row, change detection)
     """
     schema = contract.primary_schema
     cols: dict[str, dict[str, Any]] = {}
     for prop in schema.properties:
         cols[prop.name] = _column_hint(prop)
+    cols["_extracted_at"] = {"data_type": "timestamp", "nullable": False}
+    cols["_extracted_on"] = {"data_type": "date", "nullable": False}
+    cols["_loaded_at"] = {"data_type": "timestamp", "nullable": False}
+    cols["_loaded_on"] = {"data_type": "date", "nullable": False}
     cols["_row_hash"] = {"data_type": "text", "nullable": False}
     return cols
 
