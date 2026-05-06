@@ -233,17 +233,15 @@ def test_load_populates_four_metadata_columns(workspace: Path, cli_runner: CliRu
         assert (nulls[0] if nulls else 0) == 0
 
         # _extracted_on derived from line._dlt_load_id (1700000000 = 2023-11-14 UTC).
+        # dlt maps data_type=timestamp to DuckDB TIMESTAMPTZ; compare against a
+        # tz-aware UTC datetime — astimezone(UTC) normalizes any local-tz
+        # representation DuckDB may return.
         rows = conn.execute(
             'SELECT _extracted_at, _extracted_on FROM "das__x".products LIMIT 1'
         ).fetchone()
         assert rows is not None
         expected_extracted_at = datetime.fromtimestamp(float(extract_ts), tz=UTC)
-        # DuckDB may return a tz-aware datetime in local time; normalise to UTC for comparison.
-        actual_extracted_at = rows[0]
-        if hasattr(actual_extracted_at, "tzinfo") and actual_extracted_at.tzinfo is not None:
-            actual_extracted_at = actual_extracted_at.astimezone(UTC).replace(tzinfo=None)
-            expected_extracted_at = expected_extracted_at.replace(tzinfo=None)
-        assert actual_extracted_at == expected_extracted_at
+        assert rows[0].astimezone(UTC) == expected_extracted_at
         assert rows[1] == date.fromisoformat(extract_date)
 
         # _loaded_at::DATE == _loaded_on; _extracted_at::DATE == _extracted_on.
@@ -308,7 +306,8 @@ def test_load_loaded_at_ge_extracted_at(workspace: Path, cli_runner: CliRunner) 
         load_id="1700000000",
     )
 
-    cli_runner.invoke(app, ["load", "x"])
+    result = cli_runner.invoke(app, ["load", "x"])
+    assert result.exit_code == 0, result.output
 
     conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
