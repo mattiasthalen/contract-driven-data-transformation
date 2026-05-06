@@ -1,6 +1,7 @@
 """Build dlt resources for P1 from `_source.yml` + ODCS contracts.
 
 See ADR-0003: P1 blob pattern.
+See ADR-0014: das.endpoint for HTTP source resolution.
 """
 
 from __future__ import annotations
@@ -10,15 +11,18 @@ from typing import Any
 
 import dlt
 from dlt.sources.helpers.rest_client import RESTClient  # type: ignore[attr-defined]
-from dlt.sources.helpers.rest_client.paginators import (
-    BasePaginator,
-    JSONLinkPaginator,
-)
 
 from das_cli.contracts.custom_properties import get_das_value
+from das_cli.contracts.das_endpoint import (
+    DasEndpoint,
+    build_paginator,
+    resolve_endpoint,
+)
 from das_cli.contracts.loader import LoadedContract
 from das_cli.models.source_yml import SourceConfig
 from das_cli.progress import ProgressHandle
+
+_HTTP_SOURCE_TYPES = {"odata", "openapi", "rest"}
 
 
 class UnknownSourceTypeError(ValueError):
@@ -37,23 +41,6 @@ def _auth_headers(scfg: SourceConfig) -> dict[str, str]:
     return {}
 
 
-def _odata_path_for(contract: LoadedContract) -> str:
-    """Resolve the OData entity-set path for a resource.
-
-    Uses the type name from `das.spec_ref` if present, else the resource name
-    title-cased (best-effort).
-    """
-    spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")
-    if spec_ref and isinstance(spec_ref, dict):
-        type_name = spec_ref.get("type")
-        if type_name:
-            # OData entity sets are typically pluralized PascalCase. Use the
-            # type name + 's' as a default; user can override path resolution
-            # by editing `das.spec_ref` later.
-            return f"/{type_name}s"
-    return f"/{contract.resource_name}"
-
-
 def _limit_gen(gen: Iterator[dict[str, Any]], n: int) -> Iterator[dict[str, Any]]:
     """Yield at most `n` items from `gen`."""
     for i, item in enumerate(gen):
@@ -62,40 +49,23 @@ def _limit_gen(gen: Iterator[dict[str, Any]], n: int) -> Iterator[dict[str, Any]
         yield item
 
 
-def _build_odata_resources(
-    scfg: SourceConfig,
-    contracts: list[LoadedContract],
-    *,
-    source_name: str,
-    limit: int | None = None,
-    progress_handle: ProgressHandle | None = None,
-) -> list[Any]:
-    base_url = scfg.endpoint.rstrip("/")
-    headers = _auth_headers(scfg)
+def _data_selector(response_path: str | None) -> str | None:
+    """Convert `das.endpoint.response_path` to dlt's `data_selector`.
 
-    out: list[Any] = []
-    for contract in contracts:
-        path = _odata_path_for(contract)
-        resource = _make_odata_resource(
-            base_url=base_url,
-            path=path,
-            resource_name=contract.resource_name,
-            cursor_field=get_das_value(contract.contract.custom_properties, "das.cursor"),
-            headers=headers,
-            limit=limit,
-            progress_handle=progress_handle,
-        )
-        out.append(resource)
-    return out
+    `null` → `None` (bare array). `$.<key>` → `<key>`.
+    """
+    if response_path is None:
+        return None
+    return response_path[2:]  # strip leading "$."
 
 
-def _make_odata_resource(
+def _make_http_resource(
     *,
     base_url: str,
-    path: str,
+    endpoint: DasEndpoint,
     resource_name: str,
     cursor_field: str | None,
-    headers: dict[str, str],
+    auth_headers: dict[str, str],
     limit: int | None = None,
     progress_handle: ProgressHandle | None = None,
 ) -> Any:
@@ -107,22 +77,18 @@ def _make_odata_resource(
     )
     def _gen() -> Iterator[dict[str, Any]]:
         # See ADR-0003: blob pattern.
-        client = RESTClient(base_url=base_url, headers=headers)
-        # OData uses @odata.nextLink for full-URL pagination.
-        # JSONLinkPaginator follows the full next URL directly.
-        # data_selector="value" extracts the OData value array; paginate()
-        # returns PageData (a list of extracted items), not the raw Response.
-        paginator: BasePaginator = JSONLinkPaginator(
-            next_url_path="@odata.nextLink",
-        )
+        merged_headers = {**auth_headers, **endpoint.headers}
+        client = RESTClient(base_url=base_url, headers=merged_headers)
+        paginator = build_paginator(endpoint.pagination)
+        data_selector = _data_selector(endpoint.response_path)
 
         def _raw_items() -> Iterator[dict[str, Any]]:
             for page in client.paginate(
-                path=path,
+                path=endpoint.path,
+                params=dict(endpoint.query_params) or None,
                 paginator=paginator,
-                data_selector="value",
+                data_selector=data_selector,
             ):
-                # page is PageData (a list of the extracted items)
                 for item in page:
                     yield {"_data": item}
 
@@ -136,6 +102,32 @@ def _make_odata_resource(
     return _gen
 
 
+def _build_http_resources(
+    scfg: SourceConfig,
+    contracts: list[LoadedContract],
+    *,
+    source_name: str,
+    limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
+) -> list[Any]:
+    base_url = scfg.endpoint.rstrip("/")
+    auth_headers = _auth_headers(scfg)
+    out: list[Any] = []
+    for contract in contracts:
+        endpoint = resolve_endpoint(contract, source_type=scfg.type)
+        resource = _make_http_resource(
+            base_url=base_url,
+            endpoint=endpoint,
+            resource_name=contract.resource_name,
+            cursor_field=get_das_value(contract.contract.custom_properties, "das.cursor"),
+            auth_headers=auth_headers,
+            limit=limit,
+            progress_handle=progress_handle,
+        )
+        out.append(resource)
+    return out
+
+
 def build_extract_resources(
     scfg: SourceConfig,
     contracts: list[LoadedContract],
@@ -145,18 +137,8 @@ def build_extract_resources(
     progress_handle: ProgressHandle | None = None,
 ) -> list[Any]:
     """Build a list of dlt resources for P1 extraction."""
-    if scfg.type == "odata":
-        return _build_odata_resources(
-            scfg,
-            contracts,
-            source_name=source_name,
-            limit=limit,
-            progress_handle=progress_handle,
-        )
-    if scfg.type in {"openapi", "rest"}:
-        # v0.1: openapi/rest reuse the OData builder. Real REST endpoint resolution and
-        # paginator selection is deferred to v0.2 (see ADR-0006 for the deferral rationale).
-        return _build_odata_resources(
+    if scfg.type in _HTTP_SOURCE_TYPES:
+        return _build_http_resources(
             scfg,
             contracts,
             source_name=source_name,

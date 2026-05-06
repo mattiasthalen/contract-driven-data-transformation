@@ -1,6 +1,6 @@
 # 0006. Bootstrap mix: custom OData parser, direct OpenAPI walker
 
-- **Status:** Accepted
+- **Status:** Accepted (extended by ADR-0015)
 - **Date:** 2026-05-05
 - **Deciders:** mattiasthalen
 

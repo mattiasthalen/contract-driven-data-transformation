@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import duckdb
-import pytest
 from typer.testing import CliRunner
 
 from das_cli.cli import app
@@ -54,10 +53,19 @@ def test_northwind_bootstrap_extract_load(workspace: Path, cli_runner: CliRunner
     cust_contract = workspace / "contracts" / "northwind" / "customer_dtos.odcs.yaml"
     assert cust_contract.is_file()
 
-    # The Northwind REST API uses /Customers (plural, no Dto), but our v0.1 source
-    # factory derives the entity-set path from the bootstrapped resource name —
-    # which here is `customer_dtos`. Extraction is therefore expected to xfail
-    # for v0.1; per-source REST endpoint resolution is deferred (see ADR-0006).
+    # OpenAPI bootstrap should walk paths and emit das.endpoint pointing at
+    # /Customers (the actual REST path, not /customer_dtos). See ADR-0014/0015.
+    import yaml as _yaml
+
+    cust_data = _yaml.safe_load(cust_contract.read_text())
+    cps = cust_data.get("customProperties") or []
+    endpoint = next((p for p in cps if p["property"] == "das.endpoint"), None)
+    assert endpoint is not None, (
+        "bootstrap should have emitted das.endpoint for CustomerDto "
+        "(unambiguous path-to-schema mapping in Northwind swagger)"
+    )
+    assert endpoint["value"]["path"] == "/Customers", endpoint["value"]["path"]
+
     extract = cli_runner.invoke(
         app,
         [
@@ -69,14 +77,7 @@ def test_northwind_bootstrap_extract_load(workspace: Path, cli_runner: CliRunner
             "5",
         ],
     )
-    # Tolerate failure here in v0.1 — the rest_api endpoint resolution may
-    # need per-source overrides for non-OData REST. e2e tests document
-    # current behavior, not aspirational.
-    if extract.exit_code != 0:
-        pytest.xfail(
-            f"northwind extract failed; needs per-source path override: "
-            f"{extract.stdout + extract.stderr}"
-        )
+    assert extract.exit_code == 0, extract.stdout + extract.stderr
 
     load = cli_runner.invoke(app, ["load", "northwind", "--resource", "customer_dtos"])
     assert load.exit_code == 0, load.stdout + load.stderr

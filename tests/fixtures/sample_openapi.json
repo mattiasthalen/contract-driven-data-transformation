@@ -19,6 +19,47 @@
           }
         }
       }
+    },
+    "/Orders": {
+      "get": {
+        "operationId": "listOrders",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "array",
+                      "items": {"$ref": "#/components/schemas/Order"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/Orders": {
+      "get": {
+        "operationId": "listOrdersAdmin",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {"$ref": "#/components/schemas/Order"}
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -31,6 +72,22 @@
           "companyName": {"type": "string"},
           "creditLimit": {"type": "number", "format": "double"},
           "modifiedAt": {"type": "string", "format": "date-time"}
+        }
+      },
+      "Order": {
+        "type": "object",
+        "required": ["orderId"],
+        "properties": {
+          "orderId": {"type": "integer", "format": "int64"},
+          "customerId": {"type": "string"}
+        }
+      },
+      "Region": {
+        "type": "object",
+        "required": ["regionId"],
+        "properties": {
+          "regionId": {"type": "integer"},
+          "name": {"type": "string"}
         }
       }
     }
