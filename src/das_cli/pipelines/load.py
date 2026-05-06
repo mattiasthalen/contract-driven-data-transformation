@@ -27,6 +27,7 @@ from das_cli.pipelines.change_detection import (
     load_latest_hash_from_duckdb,
 )
 from das_cli.pipelines.row_hash import compute_row_hash
+from das_cli.progress import ProgressHandle
 
 # See ADR-0012: schema_contract: freeze.
 # `tables` is always "evolve" — it allows dlt to create the destination table on first load;
@@ -108,6 +109,7 @@ def _build_load_resource(
     db_path: str,
     dataset: str,
     schema_contract: dict[str, str],
+    progress_handle: ProgressHandle | None = None,
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
@@ -161,9 +163,13 @@ def _build_load_resource(
                 yield projected
 
         if change_filter is None:
-            yield from _projected_iter()
+            stream: Iterator[dict[str, Any]] = _projected_iter()
         else:
-            yield from change_filter(_projected_iter())
+            stream = change_filter(_projected_iter())
+
+        if progress_handle is not None:
+            stream = progress_handle.wrap(table_name, stream)
+        yield from stream
 
     return _gen
 
@@ -173,6 +179,8 @@ def run_load(
     config_path: Path | str,
     only_source: str | None = None,
     only_resources: list[str] | None = None,
+    progress_handle: ProgressHandle | None = None,
+    dlt_progress: str | None = None,
 ) -> dict[str, Any]:
     """Run the single P2 pipeline. Returns a summary dict (rows per (source, resource))."""
     cfg = load_das_config(config_path)
@@ -196,6 +204,7 @@ def run_load(
             enable_dataset_name_normalization=False,
         ),
         pipelines_dir=".dlt/pipelines",
+        progress=dlt_progress,
     )
 
     summary: dict[str, Any] = {"sources": {}}
@@ -237,6 +246,7 @@ def run_load(
                 db_path=db_path,
                 dataset=dataset,
                 schema_contract=schema_contract,
+                progress_handle=progress_handle,
             )
             resources.append(res)
             dataset_per_resource.append((res, dataset))
