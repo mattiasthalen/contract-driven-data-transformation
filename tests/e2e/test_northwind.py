@@ -64,7 +64,7 @@ def test_northwind_bootstrap_extract_load(workspace: Path, cli_runner: CliRunner
         "bootstrap should have emitted das.endpoint for CustomerDto "
         "(unambiguous path-to-schema mapping in Northwind swagger)"
     )
-    assert endpoint["value"]["path"] == "/Customers"
+    assert endpoint["value"]["path"] == "/Customers", endpoint["value"]["path"]
 
     extract = cli_runner.invoke(
         app,

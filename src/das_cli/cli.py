@@ -504,7 +504,11 @@ def contract_bootstrap(
             return
         resp = requests.get(swagger_url, timeout=30)
         resp.raise_for_status()
-        loaded = bootstrap_openapi_contracts(resp.json(), source_name=source)
+        loaded = bootstrap_openapi_contracts(
+            resp.json(),
+            source_name=source,
+            source_endpoint=scfg.endpoint,
+        )
     else:
         die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
         return

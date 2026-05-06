@@ -97,12 +97,48 @@ def _classify_response_schema(
     return (None, None)
 
 
+def _resolve_path_prefix(document: dict[str, Any], source_endpoint: str | None) -> str:
+    """Return the path prefix to strip from operation paths.
+
+    OpenAPI 3 specs may declare a `servers[0].url` whose path component is
+    duplicated into `paths.*` keys. Some specs (Northwind) skip the
+    `servers` block entirely and just bake the API prefix into every path.
+    Either way, we want `das.endpoint.path` to be relative to
+    `_source.yml.endpoint` so that extract concatenates cleanly.
+
+    Resolution order:
+    1. `servers[0].url`'s path component if present (OpenAPI 3 standard).
+    2. The path component of `source_endpoint` if provided (catches specs
+       like Northwind that omit `servers`).
+    3. Empty string — no stripping.
+    """
+    from urllib.parse import urlparse
+
+    servers = document.get("servers") or []
+    if servers and isinstance(servers[0], dict):
+        url = servers[0].get("url", "")
+        if url:
+            prefix = urlparse(url).path.rstrip("/")
+            if prefix:
+                return prefix
+    if source_endpoint:
+        prefix = urlparse(source_endpoint).path.rstrip("/")
+        if prefix:
+            return prefix
+    return ""
+
+
 def _index_paths_by_schema(
     document: dict[str, Any],
+    *,
+    source_endpoint: str | None = None,
 ) -> dict[str, list[tuple[str, str | None]]]:
     """Walk `paths.*.get` and index `(path, response_path)` by schema name."""
+    path_prefix = _resolve_path_prefix(document, source_endpoint)
     index: dict[str, list[tuple[str, str | None]]] = {}
     for path, item in (document.get("paths") or {}).items():
+        if path_prefix and path.startswith(path_prefix):
+            path = path[len(path_prefix) :] or "/"
         if not isinstance(item, dict):
             continue
         op = item.get("get")
@@ -236,10 +272,16 @@ def bootstrap_openapi_contracts(
     document: dict[str, Any],
     *,
     source_name: str,
+    source_endpoint: str | None = None,
 ) -> list[LoadedContract]:
-    """Walk components.schemas and emit one LoadedContract per object schema."""
+    """Walk components.schemas and emit one LoadedContract per object schema.
+
+    `source_endpoint` is the `_source.yml.endpoint` URL; when provided, the
+    paths-walker strips its path component from operation paths so emitted
+    `das.endpoint.path` values are relative to that endpoint.
+    """
     schemas = document.get("components", {}).get("schemas", {})
-    paths_index = _index_paths_by_schema(document)
+    paths_index = _index_paths_by_schema(document, source_endpoint=source_endpoint)
     out: list[LoadedContract] = []
     for name, schema in schemas.items():
         if schema.get("type") != "object":

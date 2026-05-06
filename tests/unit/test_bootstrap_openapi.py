@@ -147,6 +147,54 @@ def test_emits_endpoint_for_unambiguous_wrapper_object() -> None:
     assert ep.value == {"path": "/Items", "response_path": "$.value"}
 
 
+def test_source_endpoint_prefix_stripped_from_paths() -> None:
+    """When _source.yml.endpoint has a path component (e.g. /northwind/api/v1)
+    and the spec bakes that prefix into its paths, bootstrap strips it so the
+    emitted das.endpoint.path concatenates cleanly with the source endpoint."""
+    doc = {
+        "openapi": "3.0.0",
+        "info": {"title": "x", "version": "1"},
+        "paths": {
+            "/northwind/api/v1/Customers": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "description": "ok",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/Customer"
+                                        },
+                                    }
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "Customer": {
+                    "type": "object",
+                    "required": ["id"],
+                    "properties": {"id": {"type": "string"}},
+                }
+            }
+        },
+    }
+    contracts = bootstrap_openapi_contracts(
+        doc,
+        source_name="northwind",
+        source_endpoint="https://example.com/northwind/api/v1",
+    )
+    cust = _by_name(contracts, "customers")
+    ep = next(p for p in cust.contract.custom_properties if p.property == "das.endpoint")
+    assert ep.value == {"path": "/Customers", "response_path": None}
+
+
 def test_data_wrapper_recognised() -> None:
     doc = {
         "openapi": "3.0.0",
