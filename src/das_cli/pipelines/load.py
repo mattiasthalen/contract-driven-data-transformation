@@ -61,6 +61,24 @@ def _resolve_path(record: dict[str, Any], path: str) -> Any:
     return cur
 
 
+def count_landing_rows(landing_dir: Path) -> int:
+    """Count newline-delimited records across all *.jsonl[.gz] files in landing_dir.
+
+    Skips blank lines. Returns 0 if the directory is missing or empty. No JSON
+    parsing — purely a line count.
+    """
+    if not landing_dir.exists():
+        return 0
+    total = 0
+    for f in landing_dir.rglob("*.jsonl*"):
+        opener = gzip.open if f.suffix == ".gz" else open
+        with opener(f, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    total += 1
+    return total
+
+
 def _iter_landing(landing_dir: Path) -> Iterator[dict[str, Any]]:
     if not landing_dir.exists():
         return
