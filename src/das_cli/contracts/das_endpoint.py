@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from dlt.sources.helpers.rest_client.paginators import (  # type: ignore[attr-defined]
+from dlt.sources.helpers.rest_client.paginators import (
     BasePaginator,
     HeaderLinkPaginator,
     JSONLinkPaginator,
@@ -95,10 +95,7 @@ def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
     Reproduces v0.1's call shape exactly.
     """
     spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")
-    if isinstance(spec_ref, dict):
-        type_name = spec_ref.get("type")
-    else:
-        type_name = None
+    type_name = spec_ref.get("type") if isinstance(spec_ref, dict) else None
     path = f"/{type_name}s" if type_name else f"/{contract.resource_name}"
     return DasEndpoint(
         path=path,

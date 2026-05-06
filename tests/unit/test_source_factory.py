@@ -1,5 +1,6 @@
 import pytest
 
+from das_cli.contracts.das_endpoint import MissingEndpointError
 from das_cli.contracts.loader import LoadedContract
 from das_cli.contracts.odcs import (
     CustomProperty,
@@ -91,9 +92,6 @@ def test_unknown_source_type_raises() -> None:
     # filesystem is in v0.1 model but its source builder isn't implemented yet.
     with pytest.raises(UnknownSourceTypeError):
         build_extract_resources(scfg, contracts, source_name="x")
-
-
-from das_cli.contracts.das_endpoint import MissingEndpointError
 
 
 def make_loaded_with_endpoint(resource: str, endpoint: dict) -> LoadedContract:

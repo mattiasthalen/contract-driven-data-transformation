@@ -12,7 +12,7 @@ def sample_doc(fixtures_dir: Path) -> dict[str, Any]:
     return json.loads((fixtures_dir / "sample_openapi.json").read_text())  # type: ignore[no-any-return]
 
 
-def _by_name(contracts: list, resource_name: str):  # noqa: ANN001, ANN202
+def _by_name(contracts, resource_name):
     return next(c for c in contracts if c.resource_name == resource_name)
 
 

@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
 from das_cli.contracts.das_endpoint import (
     PAGINATOR_REGISTRY,
     DasEndpoint,
+    MissingEndpointError,
     build_paginator,
+    resolve_endpoint,
+    synthesize_odata_endpoint,
+)
+from das_cli.contracts.loader import LoadedContract
+from das_cli.contracts.odcs import (
+    CustomProperty,
+    OdcsContract,
+    OdcsInfo,
+    OdcsProperty,
+    OdcsSchema,
 )
 
 
@@ -103,23 +116,6 @@ def test_build_paginator_json_link_passes_kwargs() -> None:
 def test_build_paginator_unknown_type_raises() -> None:
     with pytest.raises(ValueError, match="unknown pagination type"):
         build_paginator({"type": "made_up"})
-
-
-from pathlib import Path
-
-from das_cli.contracts.das_endpoint import (
-    MissingEndpointError,
-    resolve_endpoint,
-    synthesize_odata_endpoint,
-)
-from das_cli.contracts.loader import LoadedContract
-from das_cli.contracts.odcs import (
-    CustomProperty,
-    OdcsContract,
-    OdcsInfo,
-    OdcsProperty,
-    OdcsSchema,
-)
 
 
 def _contract(resource: str, *cps: CustomProperty) -> LoadedContract:
