@@ -232,9 +232,7 @@ def test_ingest_forwards_resource_to_extract_and_load(
             json=PRODUCTS_RESPONSE,
             status=200,
         )
-        result = cli_runner.invoke(
-            app, ["ingest", "x", "--resource", "products"]
-        )
+        result = cli_runner.invoke(app, ["ingest", "x", "--resource", "products"])
     assert result.exit_code == 0, result.stdout + result.stderr
 
     conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
@@ -245,12 +243,11 @@ def test_ingest_forwards_resource_to_extract_and_load(
         assert rows == [(1, "A"), (2, "B")]
 
         tables = conn.execute(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'das__x'"
+            "SELECT table_name FROM information_schema.tables " "WHERE table_schema = 'das__x'"
         ).fetchall()
         table_names = {t[0] for t in tables}
-        assert "orders" not in table_names, (
-            f"--resource should have excluded orders, got tables: {table_names}"
-        )
+        assert (
+            "orders" not in table_names
+        ), f"--resource should have excluded orders, got tables: {table_names}"
     finally:
         conn.close()

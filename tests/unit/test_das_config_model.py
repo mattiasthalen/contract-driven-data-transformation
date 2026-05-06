@@ -127,7 +127,7 @@ def test_dataset_prefix_pass_through(raw_prefix: object, expected: object) -> No
     ],
 )
 def test_dataset_prefix_string_none_normalizes_to_none(raw_prefix: str) -> None:
-    """Strings that mean "no prefix" — ""/none/null in any case, with whitespace — normalize to None."""
+    """Empty/none/null strings (any case, with whitespace) normalize to None."""
     payload = {**VALID, "dataset": {"prefix": raw_prefix}}
     cfg = DasConfig.model_validate(payload)
     assert cfg.dataset.prefix is None
