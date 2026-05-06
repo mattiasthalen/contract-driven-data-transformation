@@ -215,10 +215,7 @@ def test_load_populates_four_metadata_columns(workspace: Path, cli_runner: CliRu
     conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
         # All four columns exist with correct types.
-        col_info = {
-            row[0]: row[1]
-            for row in conn.execute('DESCRIBE "das__x".products').fetchall()
-        }
+        col_info = {row[0]: row[1] for row in conn.execute('DESCRIBE "das__x".products').fetchall()}
         assert col_info["_extracted_at"].upper().startswith("TIMESTAMP")
         assert col_info["_extracted_on"] == "DATE"
         assert col_info["_loaded_at"].upper().startswith("TIMESTAMP")
@@ -255,9 +252,7 @@ def test_load_populates_four_metadata_columns(workspace: Path, cli_runner: CliRu
         conn.close()
 
 
-def test_load_loaded_at_is_constant_within_one_load(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_load_loaded_at_is_constant_within_one_load(workspace: Path, cli_runner: CliRunner) -> None:
     """All rows produced by a single `das load` share one _loaded_at."""
     _setup_workspace(workspace, cli_runner)
     # Two landing files with different extract dates / load_ids — but a single load.
@@ -279,9 +274,7 @@ def test_load_loaded_at_is_constant_within_one_load(
 
     conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
-        rows = conn.execute(
-            'SELECT DISTINCT _loaded_at FROM "das__x".products'
-        ).fetchall()
+        rows = conn.execute('SELECT DISTINCT _loaded_at FROM "das__x".products').fetchall()
         assert len(rows) == 1, f"expected one _loaded_at, got {rows}"
 
         # Two distinct _extracted_on values (one per file).
