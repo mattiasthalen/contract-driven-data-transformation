@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
 from das_cli.progress import progress, resolve_mode
@@ -52,7 +54,7 @@ def test_silent_progress_accepts_total_mapping() -> None:
 
 
 def test_silent_wrap_propagates_exceptions() -> None:
-    def boom() -> object:
+    def boom() -> Iterator[int]:
         yield 1
         raise RuntimeError("fail")
 
@@ -78,7 +80,7 @@ def test_plain_writes_start_and_finish_lines(capsys: pytest.CaptureFixture[str])
 
 
 def test_plain_writes_failure_line_on_exception(capsys: pytest.CaptureFixture[str]) -> None:
-    def boom() -> object:
+    def boom() -> Iterator[dict[str, int]]:
         yield {"x": 1}
         raise RuntimeError("boom")
 
@@ -118,7 +120,7 @@ def test_rich_with_total_mapping_yields_all_items() -> None:
 
 
 def test_rich_propagates_exceptions() -> None:
-    def boom() -> object:
+    def boom() -> Iterator[int]:
         yield 1
         raise RuntimeError("nope")
 

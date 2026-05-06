@@ -53,7 +53,7 @@ def run_extract(
     # See ADR-0013 for partition rationale.
     bucket_url = cfg.landing.bucket_url.rstrip("/")
 
-    pipeline = dlt.pipeline(
+    pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name=f"das_extract__{source_name}",
         destination=dlt.destinations.filesystem(
             bucket_url=bucket_url,

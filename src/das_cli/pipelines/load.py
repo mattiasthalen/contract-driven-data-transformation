@@ -194,7 +194,7 @@ def run_load(
 
     db_path = cfg.target.credentials.get("database", "./das.duckdb")
 
-    pipeline = dlt.pipeline(
+    pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name="das_load",
         destination=dlt.destinations.duckdb(
             credentials=db_path,
