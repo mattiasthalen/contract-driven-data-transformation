@@ -54,7 +54,7 @@ def _column_hint(prop: OdcsProperty) -> dict[str, Any]:
 def build_dlt_columns(contract: OdcsContract) -> dict[str, dict[str, Any]]:
     """Build dlt's `columns` dict from an ODCS contract.
 
-    Always appends five metadata columns. See ADR-0004 (row_hash) and ADR-0013
+    Always appends five metadata columns. See ADR-0004 (row_hash) and ADR-0015
     (load-date semantics):
       - _extracted_at / _extracted_on  (per-row, derived from landing _dlt_load_id)
       - _loaded_at    / _loaded_on     (per-load, derived from dlt.current.load_package_state)

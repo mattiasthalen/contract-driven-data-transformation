@@ -1,6 +1,6 @@
 """DuckDB hive_partitioning=true on landing surfaces _extracted_on as a column.
 
-See ADR-0013.
+See ADR-0015.
 """
 
 from __future__ import annotations

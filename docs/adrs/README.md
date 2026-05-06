@@ -19,4 +19,4 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0010 | CLI tests live in the CLI repo; user workspaces get only `das doctor`/`das validate` wrappers | Accepted |
 | 0011 | `das.*` namespace for ODCS `customProperties` | Accepted |
 | 0012 | Schema enforcement via `data_type: freeze` plus contract projection | Accepted |
-| 0013 | Load-date semantics: hive partition + derived staging columns | Accepted |
+| 0015 | Load-date semantics: hive partition + derived staging columns | Accepted |

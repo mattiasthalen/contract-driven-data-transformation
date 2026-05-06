@@ -1,4 +1,4 @@
-# 0013. Load-date semantics: hive partition + derived staging columns
+# 0015. Load-date semantics: hive partition + derived staging columns
 
 - **Status:** Accepted
 - **Date:** 2026-05-06

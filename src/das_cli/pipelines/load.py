@@ -1,6 +1,6 @@
 """P2: read landing files, project per ODCS, append to DuckDB.
 
-See ADR-0004, ADR-0008, ADR-0012, ADR-0013.
+See ADR-0004, ADR-0008, ADR-0012, ADR-0015.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def _build_load_resource(
         schema_contract=schema_contract,
     )
     def _gen() -> Iterator[dict[str, Any]]:
-        # See ADR-0013: per-load load-time stamp from dlt's load package.
+        # See ADR-0015: per-load load-time stamp from dlt's load package.
         pkg = dlt.current.load_package_state()
         loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
         loaded_on = loaded_at.date()
@@ -124,7 +124,7 @@ def _build_load_resource(
         def _projected_iter() -> Iterator[dict[str, Any]]:
             for line in _iter_landing(landing_dir):
                 raw = line.get("_data", line)
-                # See ADR-0013: per-row extract stamp from line._dlt_load_id.
+                # See ADR-0015: per-row extract stamp from line._dlt_load_id.
                 extract_load_id = line.get("_dlt_load_id")
                 if extract_load_id is None:
                     raise ValueError(
