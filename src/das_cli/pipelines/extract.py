@@ -42,7 +42,9 @@ def run_extract(
     # (s3://, gs://, az://) pass through verbatim to dlt's filesystem destination.
     # dlt filesystem lays out files as: bucket_url/<dataset_name>/<table>/<files>.
     # We set bucket_url = landing_root and dataset_name = source_name so that
-    # the final paths are: landing_root/<source_name>/<table>/<files>.
+    # the final paths are:
+    #   landing_root/<source_name>/<table>/_extracted_on=YYYY-MM-DD/<files>
+    # See ADR-0013 for partition rationale.
     bucket_url = cfg.landing.bucket_url.rstrip("/")
 
     pipeline = dlt.pipeline(
@@ -50,6 +52,11 @@ def run_extract(
         destination=dlt.destinations.filesystem(
             bucket_url=bucket_url,
             credentials=cfg.landing.credentials or None,
+            # See ADR-0013: Hive-partition by extract date so the on-disk key
+            # `_extracted_on` matches the staging column name. {curr_date} is
+            # dlt's UTC date placeholder (YYYY-MM-DD) derived from the load
+            # package timestamp.
+            layout="{table_name}/_extracted_on={curr_date}/{load_id}.{file_id}.{ext}",
         ),
         dataset_name=source_name,
         pipelines_dir=".dlt/pipelines",
