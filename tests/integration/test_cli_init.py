@@ -72,3 +72,49 @@ def test_init_force_does_not_overwrite_env(
     assert result.exit_code == 0
 
     assert (workspace / ".env").read_text() == sentinel
+
+
+def test_init_writes_gitignore_with_secrets_block(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    result = cli_runner.invoke(app, ["init"])
+    assert result.exit_code == 0
+
+    gi = (workspace / ".gitignore").read_text()
+    # Original entries preserved.
+    assert ".dlt/" in gi
+    assert "landing/" in gi
+    assert "das.duckdb" in gi
+    assert "*.duckdb.wal" in gi
+    # Secrets block present.
+    assert "\n.env\n" in gi
+    assert ".env.*" in gi
+    assert "!.env.example" in gi
+
+
+def test_init_appends_secrets_block_to_existing_gitignore(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    original = "node_modules/\n"
+    (workspace / ".gitignore").write_text(original)
+
+    result = cli_runner.invoke(app, ["init"])
+    assert result.exit_code == 0
+
+    gi = (workspace / ".gitignore").read_text()
+    assert gi.startswith(original), "original entries must be preserved at the top"
+    assert "\n.env\n" in gi
+    assert ".env.*" in gi
+    assert "!.env.example" in gi
+
+
+def test_init_leaves_gitignore_untouched_when_env_already_ignored(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    original = "node_modules/\n.env\n"
+    (workspace / ".gitignore").write_text(original)
+
+    result = cli_runner.invoke(app, ["init"])
+    assert result.exit_code == 0
+
+    assert (workspace / ".gitignore").read_text() == original

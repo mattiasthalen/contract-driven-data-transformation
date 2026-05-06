@@ -96,12 +96,20 @@ defaults:
     data_type: freeze
 """
 
+GITIGNORE_SECRETS_BLOCK = """\
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+"""
+
 GITIGNORE_TEMPLATE = """\
 .dlt/
 landing/
 das.duckdb
 *.duckdb.wal
-"""
+
+""" + GITIGNORE_SECRETS_BLOCK
 
 ENV_TEMPLATE = """\
 # Workspace overrides (defaults work; uncomment to override)
@@ -137,6 +145,13 @@ def init(
     if not gitignore.exists():
         gitignore.write_text(GITIGNORE_TEMPLATE)
         info(f"wrote {gitignore.relative_to(cwd)}")
+    elif _gitignore_already_covers_env(gitignore.read_text()):
+        info(".gitignore already ignores .env; not modified")
+    else:
+        existing = gitignore.read_text()
+        sep = "" if existing.endswith("\n") else "\n"
+        gitignore.write_text(existing + sep + "\n" + GITIGNORE_SECRETS_BLOCK)
+        info("appended secrets block to .gitignore")
 
     env_path = cwd / ".env"
     if env_path.exists():
