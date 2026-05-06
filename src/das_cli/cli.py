@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Annotated
 
@@ -138,6 +139,20 @@ app.add_typer(source_app)
 
 _VALID_SOURCE_TYPES = {"odata", "openapi", "rest", "sql", "filesystem"}
 _VALID_AUTH_TYPES = {"none", "bearer", "basic", "api_key"}
+
+_NON_ALNUM_RE = re.compile(r"[^A-Z0-9]+")
+
+
+def _source_env_prefix(name: str) -> str:
+    """Normalize a source name into an uppercase env-var prefix.
+
+    Replaces any run of non-alphanumerics with a single underscore and
+    strips leading/trailing underscores. Returns "" if the name has no
+    alphanumeric characters; callers should treat that as a usage error.
+    """
+    upper = name.upper()
+    collapsed = _NON_ALNUM_RE.sub("_", upper)
+    return collapsed.strip("_")
 
 
 def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
