@@ -66,3 +66,43 @@ def test_silent_wrap_propagates_exceptions() -> None:
             assert str(e) == "fail"
         else:
             raise AssertionError("expected RuntimeError")
+
+
+import pytest
+
+
+def test_plain_writes_start_and_finish_lines(capsys: pytest.CaptureFixture[str]) -> None:
+    with progress(["customers"], mode="plain") as h:
+        out = list(h.wrap("customers", iter([{"x": 1}, {"x": 2}, {"x": 3}])))
+    assert out == [{"x": 1}, {"x": 2}, {"x": 3}]
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "customers: started" in text
+    assert "customers: 3 rows" in text
+
+
+def test_plain_writes_failure_line_on_exception(capsys: pytest.CaptureFixture[str]) -> None:
+    def boom() -> object:
+        yield {"x": 1}
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        with progress(["orders"], mode="plain") as h:
+            list(h.wrap("orders", boom()))
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "orders: started" in text
+    assert "orders: FAILED after 1 rows" in text
+
+
+def test_plain_does_not_emit_per_record_lines(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Sanity: plain mode is start/finish only, no per-tick output."""
+    with progress(["x"], mode="plain") as h:
+        list(h.wrap("x", iter(range(50))))
+    text = capsys.readouterr().out + capsys.readouterr().err
+    started = text.count("x: started")
+    finished = text.count("x: 50 rows")
+    assert started == 1
+    assert finished == 1

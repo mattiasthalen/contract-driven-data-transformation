@@ -6,6 +6,8 @@ See docs/superpowers/specs/2026-05-06-progress-bars-design.md.
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+
+from das_cli import output
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
@@ -39,6 +41,31 @@ class _SilentRenderer:
     def done(self, name: str, n: int) -> None: ...
     def fail(self, name: str, n: int, exc: BaseException) -> None: ...
     def close(self) -> None: ...
+
+
+class _PlainRenderer:
+    """Writes per-resource start/finish lines. Used for non-TTY stdout."""
+
+    def __init__(self) -> None:
+        self._started: set[str] = set()
+
+    def start(self, name: str) -> None:
+        if name in self._started:
+            return
+        self._started.add(name)
+        output.info(f"{name}: started")
+
+    def tick(self, name: str, n: int) -> None:
+        return
+
+    def done(self, name: str, n: int) -> None:
+        output.info(f"{name}: {n} rows")
+
+    def fail(self, name: str, n: int, exc: BaseException) -> None:
+        output.warn(f"{name}: FAILED after {n} rows")
+
+    def close(self) -> None:
+        return
 
 
 @dataclass
@@ -93,8 +120,10 @@ def progress(
     renderer: _Renderer
     if mode == "silent":
         renderer = _SilentRenderer()
+    elif mode == "plain":
+        renderer = _PlainRenderer()
     else:
-        # Rich and Plain renderers added in later tasks.
+        # Rich renderer added in next task.
         raise NotImplementedError(f"mode={mode!r} not yet implemented")
 
     try:
