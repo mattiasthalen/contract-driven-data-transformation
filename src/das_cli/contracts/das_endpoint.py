@@ -1,6 +1,6 @@
 """`das.endpoint` model, paginator registry, and resolution helpers.
 
-See ADR-0013: per-resource das.endpoint for HTTP source resolution.
+See ADR-0014: per-resource das.endpoint for HTTP source resolution.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ PAGINATOR_REGISTRY: dict[str, type[BasePaginator]] = {
 class DasEndpoint(BaseModel):
     """Validated shape of `das.endpoint` customProperty values.
 
-    See ADR-0013.
+    See ADR-0014.
     """
 
     model_config = ConfigDict(extra="forbid")

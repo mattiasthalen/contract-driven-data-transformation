@@ -228,7 +228,7 @@ def _build_contract(
     if cursor:
         cps.append(CustomProperty(property="das.cursor", value=cursor))
 
-    # See ADR-0014: emit das.endpoint when paths-walker found exactly one match.
+    # See ADR-0015: emit das.endpoint when paths-walker found exactly one match.
     if paths_index is not None:
         matches = paths_index.get(schema_name, [])
         if len(matches) == 1:

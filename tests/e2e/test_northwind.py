@@ -54,7 +54,7 @@ def test_northwind_bootstrap_extract_load(workspace: Path, cli_runner: CliRunner
     assert cust_contract.is_file()
 
     # OpenAPI bootstrap should walk paths and emit das.endpoint pointing at
-    # /Customers (the actual REST path, not /customer_dtos). See ADR-0013/0014.
+    # /Customers (the actual REST path, not /customer_dtos). See ADR-0014/0015.
     import yaml as _yaml
 
     cust_data = _yaml.safe_load(cust_contract.read_text())

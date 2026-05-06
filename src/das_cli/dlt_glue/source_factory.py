@@ -1,7 +1,7 @@
 """Build dlt resources for P1 from `_source.yml` + ODCS contracts.
 
 See ADR-0003: P1 blob pattern.
-See ADR-0013: das.endpoint for HTTP source resolution.
+See ADR-0014: das.endpoint for HTTP source resolution.
 """
 
 from __future__ import annotations

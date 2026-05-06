@@ -1,4 +1,4 @@
-# 0014. Extend OpenAPI bootstrap to walk `paths`
+# 0015. Extend OpenAPI bootstrap to walk `paths`
 
 - **Status:** Accepted
 - **Date:** 2026-05-06
@@ -11,7 +11,7 @@ bootstrapping OpenAPI sources, owning the walker rather than delegating to
 `datacontract-cli`. That covers schema → contract translation, but says
 nothing about path → schema mapping.
 
-ADR-0013 introduces `das.endpoint` as a contract field. To keep the user-
+ADR-0014 introduces `das.endpoint` as a contract field. To keep the user-
 facing burden zero for spec'd APIs, bootstrap should auto-populate it.
 
 ## Decision

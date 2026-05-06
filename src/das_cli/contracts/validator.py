@@ -160,7 +160,7 @@ def _validate_contract(
                 )
             )
 
-    # das.endpoint shape + source-type compatibility (see ADR-0013).
+    # das.endpoint shape + source-type compatibility (see ADR-0014).
     raw_endpoint = das_props.get("das.endpoint")
     if raw_endpoint is not None:
         from das_cli.contracts.das_endpoint import DasEndpoint

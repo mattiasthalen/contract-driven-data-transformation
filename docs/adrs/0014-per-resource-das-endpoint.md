@@ -1,4 +1,4 @@
-# 0013. Per-resource `das.endpoint` for HTTP source resolution
+# 0014. Per-resource `das.endpoint` for HTTP source resolution
 
 - **Status:** Accepted
 - **Date:** 2026-05-06
