@@ -555,6 +555,8 @@ def ingest(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
+    full: Annotated[bool, typer.Option("--full", help="Ignore cursor; full reload.")] = False,
+    limit: Annotated[int | None, typer.Option("--limit")] = None,
 ) -> None:
     """Run extract followed by load. Exit code = worst of the two."""
     from das_cli.exit_codes import OK
@@ -564,7 +566,7 @@ def ingest(
 
     # Forward to extract first.
     try:
-        extract(ctx=ctx, source=source, resource=resource, full=False, limit=None)
+        extract(ctx=ctx, source=source, resource=resource, full=full, limit=limit)
     except typer.Exit as e:
         if e.exit_code != OK:
             raise typer.Exit(code=e.exit_code) from None
