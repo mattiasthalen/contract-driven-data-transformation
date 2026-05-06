@@ -4,6 +4,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 import responses
 from typer.testing import CliRunner
 
@@ -147,3 +148,30 @@ def test_extract_writes_hive_partitioned_layout(workspace: Path, cli_runner: Cli
     assert any(
         pattern.match(p) for p in parents
     ), f"no file under _extracted_on={today}/ — found parents: {parents}"
+
+
+def test_extract_plain_mode_emits_per_resource_lines(
+    workspace: Path, cli_runner: CliRunner, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Non-TTY default: per-resource start/finish lines."""
+    from das_cli.pipelines.extract import run_extract
+    from das_cli.progress import progress
+
+    _setup(workspace, cli_runner)
+    with responses.RequestsMock() as rsps:
+        rsps.add(
+            responses.GET,
+            "https://example.com/odata/v1/Products",
+            json=PRODUCTS_RESPONSE,
+            status=200,
+        )
+        with progress(["products"], mode="plain") as h:
+            run_extract(
+                source_name="x",
+                config_path=workspace / "das.yaml",
+                progress_handle=h,
+                dlt_progress=None,
+            )
+    out = capsys.readouterr().out
+    assert "products: started" in out
+    assert "products: 2 rows" in out
