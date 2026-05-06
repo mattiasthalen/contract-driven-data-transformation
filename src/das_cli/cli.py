@@ -201,6 +201,46 @@ def _gitignore_already_covers_env(text: str) -> bool:
     return False
 
 
+def _append_source_env_block(env_path: Path, name: str, auth_type: str) -> str:
+    """Append a per-source secrets block to `.env`, creating the file if missing.
+
+    Idempotent: if a line equal to `# <name> (<auth_type>)` is already present
+    in `.env`, this is a no-op. Returns one of:
+      "wrote"    — created `.env` and added the block
+      "appended" — existing `.env` got the block
+      "skipped"  — block already present
+      "noop"     — auth_type == "none"; nothing to do
+    """
+    if auth_type == "none":
+        return "noop"
+
+    prefix = _source_env_prefix(name)
+    if auth_type == "bearer":
+        var_lines = [f"{prefix}__TOKEN="]
+    elif auth_type == "basic":
+        var_lines = [f"{prefix}__USERNAME=", f"{prefix}__PASSWORD="]
+    elif auth_type == "api_key":
+        var_lines = [f"{prefix}__API_KEY="]
+    else:
+        return "noop"  # defensive — _VALID_AUTH_TYPES already gates this
+
+    header = f"# {name} ({auth_type})"
+    block = "\n" + header + "\n" + "\n".join(var_lines) + "\n"
+
+    if not env_path.exists():
+        env_path.write_text(ENV_TEMPLATE + block)
+        return "wrote"
+
+    existing = env_path.read_text()
+    for raw_line in existing.splitlines():
+        if raw_line.strip() == header:
+            return "skipped"
+
+    sep = "" if existing.endswith("\n") else "\n"
+    env_path.write_text(existing + sep + block)
+    return "appended"
+
+
 def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) -> str:
     prefix = _source_env_prefix(name)
     auth_block = "  type: none"
@@ -270,6 +310,16 @@ def source_add(
     src_dir.mkdir(parents=True, exist_ok=False)
     (src_dir / "_source.yml").write_text(_source_yml_template(name, type_, url, auth))
     info(f"wrote {src_dir}/_source.yml")
+
+    env_path = Path(".env")
+    status = _append_source_env_block(env_path, name, auth)
+    if status == "wrote":
+        info(f"wrote {env_path}")
+    elif status == "appended":
+        info(f"appended {name} block to {env_path}")
+    elif status == "skipped":
+        info(f"{env_path} already contains {name} block; not modified")
+
     success(f"source '{name}' added")
 
 
