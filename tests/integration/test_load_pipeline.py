@@ -347,16 +347,8 @@ def test_load_mixed_layout_landing_cohabits(workspace: Path, cli_runner: CliRunn
 
 def _setup_workspace_with_landing(workspace: Path, runner: CliRunner) -> None:
     """Stage a workspace with one contract + one landing JSONL file (2 rows)."""
-    runner.invoke(app, ["init"])
-    contracts = workspace / "contracts" / "x"
-    contracts.mkdir(parents=True, exist_ok=True)
-    (contracts / "_source.yml").write_text(SOURCE_YML)
-    (contracts / "products.odcs.yaml").write_text(CONTRACT)
-    landing = workspace / "landing" / "x" / "products"
-    landing.mkdir(parents=True, exist_ok=True)
-    (landing / "data.jsonl").write_text(
-        '{"_data": {"ProductId": 1, "Name": "A"}}\n' '{"_data": {"ProductId": 2, "Name": "B"}}\n'
-    )
+    _setup_workspace(workspace, runner)
+    _write_landing(workspace, [{"ProductId": 1, "Name": "A"}, {"ProductId": 2, "Name": "B"}])
 
 
 def test_load_plain_mode_emits_per_resource_lines(
