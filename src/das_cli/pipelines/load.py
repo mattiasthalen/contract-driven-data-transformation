@@ -167,6 +167,8 @@ def _build_load_resource(
         else:
             stream = change_filter(_projected_iter())
 
+        # Wrap after change_filter so the counter reflects rows that actually
+        # reach dlt (post-filter), not rows read from landing.
         if progress_handle is not None:
             stream = progress_handle.wrap(table_name, stream)
         yield from stream

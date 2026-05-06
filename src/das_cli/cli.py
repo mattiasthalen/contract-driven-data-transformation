@@ -699,9 +699,10 @@ def load(
         quiet=quiet, verbose=verbose, isatty=sys.stdout.isatty()
     )
 
-    # Build {table_name: row_count} map for progress totals.
+    # Build {table_name: row_count} map for progress totals. Skip in silent mode
+    # since the silent renderer ignores totals — no point scanning landing files.
     totals: dict[str, int] = {}
-    if mode is not None:
+    if mode in ("rich", "plain"):
         cfg = load_das_config(config_path)
         contracts_root = (config_path.parent / cfg.contracts.root).resolve()
         sources_to_count = discover_sources(contracts_root)

@@ -98,7 +98,8 @@ def test_plain_does_not_emit_per_record_lines(
     """Sanity: plain mode is start/finish only, no per-tick output."""
     with progress(["x"], mode="plain") as h:
         list(h.wrap("x", iter(range(50))))
-    text = capsys.readouterr().out + capsys.readouterr().err
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
     started = text.count("x: started")
     finished = text.count("x: 50 rows")
     assert started == 1
