@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from das_cli.bootstrap.openapi import bootstrap_openapi_contracts
+from das_cli.contracts.loader import LoadedContract
 
 
 @pytest.fixture
@@ -12,7 +13,7 @@ def sample_doc(fixtures_dir: Path) -> dict[str, Any]:
     return json.loads((fixtures_dir / "sample_openapi.json").read_text())  # type: ignore[no-any-return]
 
 
-def _by_name(contracts, resource_name):
+def _by_name(contracts: list[LoadedContract], resource_name: str) -> LoadedContract:
     return next(c for c in contracts if c.resource_name == resource_name)
 
 
@@ -116,9 +117,7 @@ def test_emits_endpoint_for_unambiguous_wrapper_object() -> None:
                                         "properties": {
                                             "value": {
                                                 "type": "array",
-                                                "items": {
-                                                    "$ref": "#/components/schemas/Item"
-                                                },
+                                                "items": {"$ref": "#/components/schemas/Item"},
                                             }
                                         },
                                     }
@@ -141,9 +140,7 @@ def test_emits_endpoint_for_unambiguous_wrapper_object() -> None:
     }
     contracts = bootstrap_openapi_contracts(doc, source_name="x")
     item = _by_name(contracts, "items")
-    ep = next(
-        p for p in item.contract.custom_properties if p.property == "das.endpoint"
-    )
+    ep = next(p for p in item.contract.custom_properties if p.property == "das.endpoint")
     assert ep.value == {"path": "/Items", "response_path": "$.value"}
 
 
@@ -164,9 +161,7 @@ def test_source_endpoint_prefix_stripped_from_paths() -> None:
                                 "application/json": {
                                     "schema": {
                                         "type": "array",
-                                        "items": {
-                                            "$ref": "#/components/schemas/Customer"
-                                        },
+                                        "items": {"$ref": "#/components/schemas/Customer"},
                                     }
                                 }
                             },
@@ -212,9 +207,7 @@ def test_data_wrapper_recognised() -> None:
                                         "properties": {
                                             "data": {
                                                 "type": "array",
-                                                "items": {
-                                                    "$ref": "#/components/schemas/Item"
-                                                },
+                                                "items": {"$ref": "#/components/schemas/Item"},
                                             }
                                         },
                                     }
@@ -237,7 +230,5 @@ def test_data_wrapper_recognised() -> None:
     }
     contracts = bootstrap_openapi_contracts(doc, source_name="x")
     item = _by_name(contracts, "items")
-    ep = next(
-        p for p in item.contract.custom_properties if p.property == "das.endpoint"
-    )
+    ep = next(p for p in item.contract.custom_properties if p.property == "das.endpoint")
     assert ep.value == {"path": "/Items", "response_path": "$.data"}

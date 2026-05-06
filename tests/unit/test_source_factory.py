@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from das_cli.contracts.das_endpoint import MissingEndpointError
@@ -94,7 +96,7 @@ def test_unknown_source_type_raises() -> None:
         build_extract_resources(scfg, contracts, source_name="x")
 
 
-def make_loaded_with_endpoint(resource: str, endpoint: dict) -> LoadedContract:
+def make_loaded_with_endpoint(resource: str, endpoint: dict[str, Any]) -> LoadedContract:
     contract = OdcsContract(
         apiVersion="v3.0.0",
         kind="DataContract",
@@ -134,9 +136,7 @@ def test_openapi_with_endpoint_builds_resource() -> None:
         }
     )
     contracts = [
-        make_loaded_with_endpoint(
-            "customers", {"path": "/Customers", "response_path": None}
-        )
+        make_loaded_with_endpoint("customers", {"path": "/Customers", "response_path": None})
     ]
     resources = build_extract_resources(scfg, contracts, source_name="x")
     assert [r.name for r in resources] == ["customers"]

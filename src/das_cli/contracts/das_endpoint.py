@@ -82,8 +82,7 @@ def build_paginator(pagination: dict[str, Any]) -> BasePaginator:
     cls = PAGINATOR_REGISTRY.get(ptype)
     if cls is None:
         raise ValueError(
-            f"unknown pagination type '{ptype}'. "
-            f"Known: {sorted(PAGINATOR_REGISTRY)}"
+            f"unknown pagination type '{ptype}'. " f"Known: {sorted(PAGINATOR_REGISTRY)}"
         )
     kwargs = {k: v for k, v in pagination.items() if k != "type"}
     return cls(**kwargs)
@@ -108,9 +107,7 @@ class MissingEndpointError(ValueError):
     """Raised when a non-OData HTTP source has no `das.endpoint` and no fallback."""
 
 
-def resolve_endpoint(
-    contract: LoadedContract, *, source_type: str
-) -> DasEndpoint:
+def resolve_endpoint(contract: LoadedContract, *, source_type: str) -> DasEndpoint:
     """Resolve the effective endpoint for a contract.
 
     Priority:

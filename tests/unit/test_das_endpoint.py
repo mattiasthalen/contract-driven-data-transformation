@@ -82,9 +82,7 @@ def test_pagination_requires_type() -> None:
 
 
 def test_query_params_scalars_only() -> None:
-    DasEndpoint.model_validate(
-        {"path": "/x", "query_params": {"a": "v", "b": 1, "c": True}}
-    )
+    DasEndpoint.model_validate({"path": "/x", "query_params": {"a": "v", "b": 1, "c": True}})
     with pytest.raises(ValidationError):
         DasEndpoint.model_validate({"path": "/x", "query_params": {"a": ["v"]}})
     with pytest.raises(ValidationError):

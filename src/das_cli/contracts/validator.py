@@ -168,11 +168,7 @@ def _validate_contract(
         try:
             DasEndpoint.model_validate(raw_endpoint)
         except ValidationError as e:
-            out.append(
-                ValidationIssue(
-                    path=str(c.path), message=f"das.endpoint invalid: {e}"
-                )
-            )
+            out.append(ValidationIssue(path=str(c.path), message=f"das.endpoint invalid: {e}"))
         if source_type in {"sql", "filesystem"}:
             out.append(
                 ValidationIssue(

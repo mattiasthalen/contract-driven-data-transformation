@@ -155,9 +155,7 @@ def _index_paths_by_schema(
                 schema = media.get("schema")
                 if not isinstance(schema, dict):
                     continue
-                schema_name, response_path = _classify_response_schema(
-                    schema, document
-                )
+                schema_name, response_path = _classify_response_schema(schema, document)
                 if schema_name:
                     index.setdefault(schema_name, []).append((path, response_path))
                 break
@@ -286,9 +284,5 @@ def bootstrap_openapi_contracts(
     for name, schema in schemas.items():
         if schema.get("type") != "object":
             continue
-        out.append(
-            _build_contract(
-                name, schema, source_name=source_name, paths_index=paths_index
-            )
-        )
+        out.append(_build_contract(name, schema, source_name=source_name, paths_index=paths_index))
     return out

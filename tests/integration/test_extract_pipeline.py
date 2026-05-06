@@ -3,6 +3,7 @@ import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 import responses
@@ -177,9 +178,7 @@ def test_extract_plain_mode_emits_per_resource_lines(
     assert "products: 2 rows" in out
 
 
-def test_extract_openapi_with_explicit_endpoint(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_extract_openapi_with_explicit_endpoint(workspace: Path, cli_runner: CliRunner) -> None:
     """Non-OData REST source with das.endpoint extracts end-to-end."""
     (workspace / "das.yaml").write_text(
         "target: { destination: duckdb, credentials: { database: ./das.duckdb } }\n"
@@ -237,13 +236,9 @@ def test_extract_openapi_with_explicit_endpoint(
 
     customers_dir = workspace / "landing" / "northwind" / "customers"
     assert customers_dir.exists()
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for f in customers_dir.rglob("*.jsonl*"):
-        text = (
-            gzip.decompress(f.read_bytes()).decode()
-            if f.suffix == ".gz"
-            else f.read_text()
-        )
+        text = gzip.decompress(f.read_bytes()).decode() if f.suffix == ".gz" else f.read_text()
         for line in text.strip().splitlines():
             rows.append(json.loads(line))
 

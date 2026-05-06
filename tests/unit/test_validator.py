@@ -202,6 +202,4 @@ def test_endpoint_rejected_on_sql_source(tmp_path: Path) -> None:
     (src / "_source.yml").write_text(SOURCE_YML_SQL)
     (src / "customers.odcs.yaml").write_text(CUSTOMERS_WITH_ENDPOINT)
     issues = validate_workspace(tmp_path / "das.yaml")
-    assert any(
-        "das.endpoint" in i.message and "sql" in i.message.lower() for i in issues
-    )
+    assert any("das.endpoint" in i.message and "sql" in i.message.lower() for i in issues)
