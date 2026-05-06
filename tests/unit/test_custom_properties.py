@@ -40,3 +40,13 @@ def test_property_level_keys_distinct() -> None:
     assert "das.source_path" in KNOWN_PROPERTY_KEYS
     assert "das.cursor" in KNOWN_CONTRACT_KEYS
     assert "das.cursor" not in KNOWN_PROPERTY_KEYS
+
+
+def test_das_endpoint_in_known_contract_keys() -> None:
+    assert "das.endpoint" in KNOWN_CONTRACT_KEYS
+
+
+def test_extract_das_props_accepts_endpoint() -> None:
+    props = make_props(("das.endpoint", {"path": "/x"}))
+    out = extract_das_props(props, allowed=KNOWN_CONTRACT_KEYS)
+    assert out == {"das.endpoint": {"path": "/x"}}

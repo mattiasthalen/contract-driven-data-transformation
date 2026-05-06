@@ -15,6 +15,7 @@ KNOWN_CONTRACT_KEYS: frozenset[str] = frozenset(
         "das.change_detection",
         "das.hash_exclude",
         "das.bootstrapped_from",
+        "das.endpoint",
     }
 )
 
