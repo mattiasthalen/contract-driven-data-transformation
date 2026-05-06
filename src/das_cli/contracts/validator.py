@@ -63,8 +63,10 @@ def validate_workspace(das_yaml_path: Path | str) -> list[ValidationIssue]:
             )
             continue
 
+        source_type: str | None = None
         try:
-            load_source_config(source_yml)
+            scfg = load_source_config(source_yml)
+            source_type = scfg.type
         except (ValidationError, ValueError) as e:
             issues.append(
                 ValidationIssue(path=str(source_yml), message=f"_source.yml invalid: {e}")
@@ -79,12 +81,23 @@ def validate_workspace(das_yaml_path: Path | str) -> list[ValidationIssue]:
             continue
 
         for c in contracts:
-            issues.extend(_validate_contract(c, cfg_change_detection=cfg.defaults.change_detection))
+            issues.extend(
+                _validate_contract(
+                    c,
+                    cfg_change_detection=cfg.defaults.change_detection,
+                    source_type=source_type,
+                )
+            )
 
     return issues
 
 
-def _validate_contract(c: LoadedContract, *, cfg_change_detection: str) -> list[ValidationIssue]:
+def _validate_contract(
+    c: LoadedContract,
+    *,
+    cfg_change_detection: str,
+    source_type: str | None = None,
+) -> list[ValidationIssue]:
     out: list[ValidationIssue] = []
     schema = c.contract.primary_schema
     column_names = [p.name for p in schema.properties]
@@ -144,6 +157,30 @@ def _validate_contract(c: LoadedContract, *, cfg_change_detection: str) -> list[
                 ValidationIssue(
                     path=str(c.path),
                     message="change_detection=row_hash requires at least one primary key",
+                )
+            )
+
+    # das.endpoint shape + source-type compatibility (see ADR-0013).
+    raw_endpoint = das_props.get("das.endpoint")
+    if raw_endpoint is not None:
+        from das_cli.contracts.das_endpoint import DasEndpoint
+
+        try:
+            DasEndpoint.model_validate(raw_endpoint)
+        except ValidationError as e:
+            out.append(
+                ValidationIssue(
+                    path=str(c.path), message=f"das.endpoint invalid: {e}"
+                )
+            )
+        if source_type in {"sql", "filesystem"}:
+            out.append(
+                ValidationIssue(
+                    path=str(c.path),
+                    message=(
+                        f"das.endpoint is not allowed on source type "
+                        f"'{source_type}' (HTTP-only field)"
+                    ),
                 )
             )
 
