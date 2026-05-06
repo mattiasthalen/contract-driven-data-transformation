@@ -614,9 +614,7 @@ def extract(
 
     quiet = bool(ctx.obj.get("quiet", False)) if ctx.obj else False
     verbose = bool(ctx.obj.get("verbose", False)) if ctx.obj else False
-    mode, dlt_progress = resolve_mode(
-        quiet=quiet, verbose=verbose, isatty=sys.stdout.isatty()
-    )
+    mode, dlt_progress = resolve_mode(quiet=quiet, verbose=verbose, isatty=sys.stdout.isatty())
 
     failed = False
 
@@ -695,9 +693,7 @@ def load(
 
     quiet = bool(ctx.obj.get("quiet", False)) if ctx.obj else False
     verbose = bool(ctx.obj.get("verbose", False)) if ctx.obj else False
-    mode, dlt_progress = resolve_mode(
-        quiet=quiet, verbose=verbose, isatty=sys.stdout.isatty()
-    )
+    mode, dlt_progress = resolve_mode(quiet=quiet, verbose=verbose, isatty=sys.stdout.isatty())
 
     # Build {table_name: row_count} map for progress totals. Skip in silent mode
     # since the silent renderer ignores totals — no point scanning landing files.

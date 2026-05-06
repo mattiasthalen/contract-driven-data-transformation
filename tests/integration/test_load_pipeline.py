@@ -355,8 +355,7 @@ def _setup_workspace_with_landing(workspace: Path, runner: CliRunner) -> None:
     landing = workspace / "landing" / "x" / "products"
     landing.mkdir(parents=True, exist_ok=True)
     (landing / "data.jsonl").write_text(
-        '{"_data": {"ProductId": 1, "Name": "A"}}\n'
-        '{"_data": {"ProductId": 2, "Name": "B"}}\n'
+        '{"_data": {"ProductId": 1, "Name": "A"}}\n' '{"_data": {"ProductId": 2, "Name": "B"}}\n'
     )
 
 

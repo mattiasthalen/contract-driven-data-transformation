@@ -72,11 +72,16 @@ def count_landing_rows(landing_dir: Path) -> int:
         return 0
     total = 0
     for f in landing_dir.rglob("*.jsonl*"):
-        opener = gzip.open if f.suffix == ".gz" else open
-        with opener(f, "rt", encoding="utf-8") as fh:
-            for line in fh:
-                if line.strip():
-                    total += 1
+        if f.suffix == ".gz":
+            with gzip.open(f, "rt", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.strip():
+                        total += 1
+        else:
+            with open(f, encoding="utf-8") as fh:
+                for line in fh:
+                    if line.strip():
+                        total += 1
     return total
 
 

@@ -147,14 +147,20 @@ def build_extract_resources(
     """Build a list of dlt resources for P1 extraction."""
     if scfg.type == "odata":
         return _build_odata_resources(
-            scfg, contracts, source_name=source_name, limit=limit,
+            scfg,
+            contracts,
+            source_name=source_name,
+            limit=limit,
             progress_handle=progress_handle,
         )
     if scfg.type in {"openapi", "rest"}:
         # v0.1: openapi/rest reuse the OData builder. Real REST endpoint resolution and
         # paginator selection is deferred to v0.2 (see ADR-0006 for the deferral rationale).
         return _build_odata_resources(
-            scfg, contracts, source_name=source_name, limit=limit,
+            scfg,
+            contracts,
+            source_name=source_name,
+            limit=limit,
             progress_handle=progress_handle,
         )
     raise UnknownSourceTypeError(f"No P1 builder for source type '{scfg.type}'")

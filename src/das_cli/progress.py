@@ -29,9 +29,7 @@ T = TypeVar("T")
 Mode = Literal["rich", "plain", "silent"]
 
 
-def resolve_mode(
-    *, quiet: bool, verbose: bool, isatty: bool
-) -> tuple[Mode | None, str | None]:
+def resolve_mode(*, quiet: bool, verbose: bool, isatty: bool) -> tuple[Mode | None, str | None]:
     """Resolve (progress_mode, dlt_progress) from CLI flags + TTY status.
 
     Returns (mode, dlt_progress) where:

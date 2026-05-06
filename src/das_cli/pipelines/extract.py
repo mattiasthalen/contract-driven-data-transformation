@@ -40,7 +40,10 @@ def run_extract(
         return {"resources": {}, "total_rows": 0}
 
     resources = build_extract_resources(
-        scfg, contracts, source_name=source_name, limit=limit,
+        scfg,
+        contracts,
+        source_name=source_name,
+        limit=limit,
         progress_handle=progress_handle,
     )
 

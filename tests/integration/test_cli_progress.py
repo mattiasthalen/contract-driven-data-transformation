@@ -66,9 +66,7 @@ def test_extract_default_mode_under_pipe_emits_plain_lines(
     assert "products: 2 rows" in result.output
 
 
-def test_extract_quiet_mode_emits_no_progress_lines(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_extract_quiet_mode_emits_no_progress_lines(workspace: Path, cli_runner: CliRunner) -> None:
     _bootstrap(workspace, cli_runner)
     with responses.RequestsMock() as rsps:
         rsps.add(
