@@ -119,15 +119,11 @@ def test_source_add_normalizes_source_name_for_env_var(
         ],
     )
     assert result.exit_code == 0, result.stdout + result.stderr
-    raw = yaml.safe_load(
-        (workspace / "contracts" / "my-source" / "_source.yml").read_text()
-    )
+    raw = yaml.safe_load((workspace / "contracts" / "my-source" / "_source.yml").read_text())
     assert raw["auth"]["token"] == "{{ env_var('MY_SOURCE__TOKEN') }}"
 
 
-def test_source_add_appends_env_block_bearer(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_source_add_appends_env_block_bearer(workspace: Path, cli_runner: CliRunner) -> None:
     cli_runner.invoke(app, ["init"])
     cli_runner.invoke(
         app,
@@ -149,9 +145,7 @@ def test_source_add_appends_env_block_bearer(
     assert "NORTHWIND__TOKEN=" in env
 
 
-def test_source_add_appends_env_block_basic(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_source_add_appends_env_block_basic(workspace: Path, cli_runner: CliRunner) -> None:
     cli_runner.invoke(app, ["init"])
     cli_runner.invoke(
         app,
@@ -174,9 +168,7 @@ def test_source_add_appends_env_block_basic(
     assert "NORTH__PASSWORD=" in env
 
 
-def test_source_add_appends_env_block_api_key(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_source_add_appends_env_block_api_key(workspace: Path, cli_runner: CliRunner) -> None:
     cli_runner.invoke(app, ["init"])
     cli_runner.invoke(
         app,
@@ -198,9 +190,7 @@ def test_source_add_appends_env_block_api_key(
     assert "NORTH__API_KEY=" in env
 
 
-def test_source_add_none_auth_does_not_modify_env(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_source_add_none_auth_does_not_modify_env(workspace: Path, cli_runner: CliRunner) -> None:
     cli_runner.invoke(app, ["init"])
     before = (workspace / ".env").read_text()
 
@@ -223,9 +213,7 @@ def test_source_add_none_auth_does_not_modify_env(
     assert before == after
 
 
-def test_source_add_creates_env_when_missing(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_source_add_creates_env_when_missing(workspace: Path, cli_runner: CliRunner) -> None:
     cli_runner.invoke(app, ["init"])
     (workspace / ".env").unlink()  # simulate user having deleted it
 

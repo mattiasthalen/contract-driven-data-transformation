@@ -103,13 +103,16 @@ GITIGNORE_SECRETS_BLOCK = """\
 !.env.example
 """
 
-GITIGNORE_TEMPLATE = """\
+GITIGNORE_TEMPLATE = (
+    """\
 .dlt/
 landing/
 das.duckdb
 *.duckdb.wal
 
-""" + GITIGNORE_SECRETS_BLOCK
+"""
+    + GITIGNORE_SECRETS_BLOCK
+)
 
 ENV_TEMPLATE = """\
 # Workspace overrides (defaults work; uncomment to override)
@@ -245,9 +248,7 @@ def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) 
     prefix = _source_env_prefix(name)
     auth_block = "  type: none"
     if auth_type == "bearer":
-        auth_block = (
-            f"  type: bearer\n  token: \"{{{{ env_var('{prefix}__TOKEN') }}}}\""
-        )
+        auth_block = f"  type: bearer\n  token: \"{{{{ env_var('{prefix}__TOKEN') }}}}\""
     elif auth_type == "basic":
         auth_block = (
             "  type: basic\n"
@@ -255,9 +256,7 @@ def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) 
             f"  password: \"{{{{ env_var('{prefix}__PASSWORD') }}}}\""
         )
     elif auth_type == "api_key":
-        auth_block = (
-            f"  type: api_key\n  key: \"{{{{ env_var('{prefix}__API_KEY') }}}}\""
-        )
+        auth_block = f"  type: api_key\n  key: \"{{{{ env_var('{prefix}__API_KEY') }}}}\""
 
     spec = ""
     if source_type == "odata":

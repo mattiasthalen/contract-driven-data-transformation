@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from das_cli.cli import _source_env_prefix
-from das_cli.cli import _gitignore_already_covers_env
+from das_cli.cli import _gitignore_already_covers_env, _source_env_prefix
 
 
 @pytest.mark.parametrize(

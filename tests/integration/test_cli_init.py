@@ -48,9 +48,7 @@ def test_init_writes_env_when_missing(workspace: Path, cli_runner: CliRunner) ->
     assert "Source credentials" in text
 
 
-def test_init_does_not_overwrite_existing_env(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_init_does_not_overwrite_existing_env(workspace: Path, cli_runner: CliRunner) -> None:
     sentinel = "USER_SECRET=do-not-touch\n"
     (workspace / ".env").write_text(sentinel)
 
@@ -60,9 +58,7 @@ def test_init_does_not_overwrite_existing_env(
     assert (workspace / ".env").read_text() == sentinel
 
 
-def test_init_force_does_not_overwrite_env(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_init_force_does_not_overwrite_env(workspace: Path, cli_runner: CliRunner) -> None:
     sentinel = "USER_SECRET=do-not-touch\n"
     (workspace / ".env").write_text(sentinel)
     # `das.yaml` must exist for `--force` to be exercised meaningfully.
@@ -74,9 +70,7 @@ def test_init_force_does_not_overwrite_env(
     assert (workspace / ".env").read_text() == sentinel
 
 
-def test_init_writes_gitignore_with_secrets_block(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_init_writes_gitignore_with_secrets_block(workspace: Path, cli_runner: CliRunner) -> None:
     result = cli_runner.invoke(app, ["init"])
     assert result.exit_code == 0
 
