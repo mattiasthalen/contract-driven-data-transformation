@@ -51,7 +51,7 @@ def test_source_add_with_bearer_auth(workspace: Path, cli_runner: CliRunner) -> 
     assert result.exit_code == 0
     raw = yaml.safe_load((workspace / "contracts" / "northwind" / "_source.yml").read_text())
     assert raw["auth"]["type"] == "bearer"
-    assert "{{ env_var" in raw["auth"]["token"]
+    assert raw["auth"]["token"] == "{{ env_var('NORTHWIND__TOKEN') }}"
 
 
 def test_source_add_refuses_existing_source(workspace: Path, cli_runner: CliRunner) -> None:
@@ -98,3 +98,28 @@ def test_source_add_unknown_type_rejected(workspace: Path, cli_runner: CliRunner
         ],
     )
     assert result.exit_code != 0
+
+
+def test_source_add_normalizes_source_name_for_env_var(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    cli_runner.invoke(app, ["init"])
+    result = cli_runner.invoke(
+        app,
+        [
+            "source",
+            "add",
+            "my-source",
+            "--type",
+            "openapi",
+            "--url",
+            "https://e/x",
+            "--auth",
+            "bearer",
+        ],
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    raw = yaml.safe_load(
+        (workspace / "contracts" / "my-source" / "_source.yml").read_text()
+    )
+    assert raw["auth"]["token"] == "{{ env_var('MY_SOURCE__TOKEN') }}"

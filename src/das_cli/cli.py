@@ -201,19 +201,23 @@ def _gitignore_already_covers_env(text: str) -> bool:
     return False
 
 
-def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
+def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) -> str:
+    prefix = _source_env_prefix(name)
     auth_block = "  type: none"
     if auth_type == "bearer":
-        token_env = "TOKEN"
-        auth_block = f"  type: bearer\n  token: \"{{{{ env_var('{token_env}') }}}}\""
+        auth_block = (
+            f"  type: bearer\n  token: \"{{{{ env_var('{prefix}__TOKEN') }}}}\""
+        )
     elif auth_type == "basic":
         auth_block = (
             "  type: basic\n"
-            "  username: \"{{ env_var('USERNAME') }}\"\n"
-            "  password: \"{{ env_var('PASSWORD') }}\""
+            f"  username: \"{{{{ env_var('{prefix}__USERNAME') }}}}\"\n"
+            f"  password: \"{{{{ env_var('{prefix}__PASSWORD') }}}}\""
         )
     elif auth_type == "api_key":
-        auth_block = "  type: api_key\n  key: \"{{ env_var('API_KEY') }}\""
+        auth_block = (
+            f"  type: api_key\n  key: \"{{{{ env_var('{prefix}__API_KEY') }}}}\""
+        )
 
     spec = ""
     if source_type == "odata":
@@ -256,8 +260,15 @@ def source_add(
     if src_dir.exists():
         die(f"Source already exists at {src_dir}", code=GENERIC)
 
+    if auth != "none" and not _source_env_prefix(name):
+        die(
+            f"Source name '{name}' has no alphanumeric characters; "
+            "cannot derive an env-var prefix.",
+            code=USAGE,
+        )
+
     src_dir.mkdir(parents=True, exist_ok=False)
-    (src_dir / "_source.yml").write_text(_source_yml_template(type_, url, auth))
+    (src_dir / "_source.yml").write_text(_source_yml_template(name, type_, url, auth))
     info(f"wrote {src_dir}/_source.yml")
     success(f"source '{name}' added")
 
