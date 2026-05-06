@@ -101,3 +101,26 @@ def test_plain_does_not_emit_per_record_lines(
     finished = text.count("x: 50 rows")
     assert started == 1
     assert finished == 1
+
+
+def test_rich_wrap_yields_all_items() -> None:
+    items = list(range(20))
+    with progress(["x"], mode="rich") as h:
+        out = list(h.wrap("x", iter(items)))
+    assert out == items
+
+
+def test_rich_with_total_mapping_yields_all_items() -> None:
+    items = list(range(7))
+    with progress({"x": len(items)}, mode="rich") as h:
+        out = list(h.wrap("x", iter(items)))
+    assert out == items
+
+
+def test_rich_propagates_exceptions() -> None:
+    def boom() -> object:
+        yield 1
+        raise RuntimeError("nope")
+
+    with pytest.raises(RuntimeError, match="nope"), progress(["a"], mode="rich") as h:
+        list(h.wrap("a", boom()))

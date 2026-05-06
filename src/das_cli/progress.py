@@ -8,7 +8,20 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
+
+from rich.console import Console
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    SpinnerColumn,
+    TextColumn,
+    TimeElapsedColumn,
+    TimeRemainingColumn,
+)
+from rich.progress import (
+    Progress as RichProgress,
+)
 
 from das_cli import output
 
@@ -68,6 +81,64 @@ class _PlainRenderer:
         return
 
 
+class _RichRenderer:
+    """Live stacked progress panel for TTY stdout."""
+
+    def __init__(self, totals: dict[str, int | None]) -> None:
+        self._totals = totals
+        any_total = any(t is not None for t in totals.values())
+        columns: list[Any] = [
+            SpinnerColumn(),
+            TextColumn("{task.description}"),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+        ]
+        if any_total:
+            columns.insert(3, BarColumn())
+            columns.append(TimeRemainingColumn())
+        self._progress = RichProgress(
+            *columns,
+            console=Console(),
+            transient=False,
+        )
+        self._progress.start()
+        self._tasks: dict[str, int] = {}
+        for name, total in totals.items():
+            task_id = self._progress.add_task(
+                description=name,
+                total=total,
+                start=False,
+            )
+            self._tasks[name] = task_id
+
+    def start(self, name: str) -> None:
+        task_id = self._tasks[name]
+        self._progress.start_task(task_id)
+
+    def tick(self, name: str, n: int) -> None:
+        task_id = self._tasks[name]
+        self._progress.update(task_id, completed=n)
+
+    def done(self, name: str, n: int) -> None:
+        task_id = self._tasks[name]
+        if self._totals.get(name) is None:
+            self._progress.update(task_id, total=n, completed=n)
+        else:
+            self._progress.update(task_id, completed=n)
+        self._progress.stop_task(task_id)
+
+    def fail(self, name: str, n: int, exc: BaseException) -> None:
+        task_id = self._tasks[name]
+        self._progress.update(
+            task_id,
+            description=f"[red]✗[/] {name} (error after {n} rows)",
+        )
+        self._progress.stop_task(task_id)
+
+    def close(self) -> None:
+        self._progress.stop()
+
+
 @dataclass
 class ProgressHandle:
     _renderer: _Renderer
@@ -122,9 +193,10 @@ def progress(
         renderer = _SilentRenderer()
     elif mode == "plain":
         renderer = _PlainRenderer()
+    elif mode == "rich":
+        renderer = _RichRenderer(_resource_totals(resources))
     else:
-        # Rich renderer added in next task.
-        raise NotImplementedError(f"mode={mode!r} not yet implemented")
+        raise ValueError(f"unknown mode: {mode!r}")
 
     try:
         yield ProgressHandle(_renderer=renderer)
