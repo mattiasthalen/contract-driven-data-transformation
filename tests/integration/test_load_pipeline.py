@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -54,7 +55,14 @@ def _write_landing(workspace: Path, records: list[dict[str, object]]) -> None:
     landing = workspace / "landing" / "x" / "products"
     landing.mkdir(parents=True, exist_ok=True)
     out = landing / "1.jsonl.gz"
-    payload = "\n".join(json.dumps({"_data": r}) for r in records) + "\n"
+    # Include _dlt_load_id so the load pipeline can derive _extracted_at.
+    payload = (
+        "\n".join(
+            json.dumps({"_data": r, "_dlt_load_id": "1700000000", "_dlt_id": f"id-{i}"})
+            for i, r in enumerate(records)
+        )
+        + "\n"
+    )
     with gzip.open(out, "wt") as f:
         f.write(payload)
 
@@ -160,3 +168,153 @@ def test_load_extra_fields_dropped_by_projection(workspace: Path, cli_runner: Cl
     result = cli_runner.invoke(app, ["load", "x"])
     # Extra fields outside the contract are dropped by projection — not an error.
     assert result.exit_code == 0, result.output
+
+
+def _write_landing_partitioned(
+    workspace: Path,
+    records: list[dict[str, object]],
+    *,
+    extracted_on: str,
+    load_id: str = "1",
+) -> None:
+    """Write a landing file under _extracted_on=YYYY-MM-DD/ with a controlled load_id.
+
+    The line-level _dlt_load_id determines _extracted_at in staging, so callers
+    that want a specific extract timestamp must pass a matching numeric load_id
+    (epoch seconds as a string) AND a matching extracted_on directory.
+    """
+    landing = workspace / "landing" / "x" / "products" / f"_extracted_on={extracted_on}"
+    landing.mkdir(parents=True, exist_ok=True)
+    out = landing / f"{load_id}.0.jsonl.gz"
+    payload = (
+        "\n".join(
+            json.dumps({"_data": r, "_dlt_load_id": load_id, "_dlt_id": f"id-{i}"})
+            for i, r in enumerate(records)
+        )
+        + "\n"
+    )
+    with gzip.open(out, "wt") as f:
+        f.write(payload)
+
+
+def test_load_populates_four_metadata_columns(workspace: Path, cli_runner: CliRunner) -> None:
+    _setup_workspace(workspace, cli_runner)
+    # Use a deterministic extract load id (epoch-as-string) so we can assert _extracted_*.
+    extract_ts = "1700000000"  # 2023-11-14 22:13:20 UTC
+    extract_date = "2023-11-14"
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 1, "Name": "A"}, {"ProductId": 2, "Name": "B"}],
+        extracted_on=extract_date,
+        load_id=extract_ts,
+    )
+
+    result = cli_runner.invoke(app, ["load", "x"])
+    assert result.exit_code == 0, result.output
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        # All four columns exist with correct types.
+        col_info = {
+            row[0]: row[1]
+            for row in conn.execute('DESCRIBE "das__x".products').fetchall()
+        }
+        assert col_info["_extracted_at"].upper().startswith("TIMESTAMP")
+        assert col_info["_extracted_on"] == "DATE"
+        assert col_info["_loaded_at"].upper().startswith("TIMESTAMP")
+        assert col_info["_loaded_on"] == "DATE"
+
+        # All rows populated; nulls are forbidden.
+        nulls = conn.execute(
+            'SELECT COUNT(*) FROM "das__x".products '
+            "WHERE _extracted_at IS NULL OR _extracted_on IS NULL "
+            "OR _loaded_at IS NULL OR _loaded_on IS NULL"
+        ).fetchone()
+        assert (nulls[0] if nulls else 0) == 0
+
+        # _extracted_on derived from line._dlt_load_id (1700000000 = 2023-11-14 UTC).
+        rows = conn.execute(
+            'SELECT _extracted_at, _extracted_on FROM "das__x".products LIMIT 1'
+        ).fetchone()
+        assert rows is not None
+        expected_extracted_at = datetime.fromtimestamp(float(extract_ts), tz=UTC)
+        # DuckDB may return a tz-aware datetime in local time; normalise to UTC for comparison.
+        actual_extracted_at = rows[0]
+        if hasattr(actual_extracted_at, "tzinfo") and actual_extracted_at.tzinfo is not None:
+            actual_extracted_at = actual_extracted_at.astimezone(UTC).replace(tzinfo=None)
+            expected_extracted_at = expected_extracted_at.replace(tzinfo=None)
+        assert actual_extracted_at == expected_extracted_at
+        assert rows[1] == date.fromisoformat(extract_date)
+
+        # _loaded_at::DATE == _loaded_on; _extracted_at::DATE == _extracted_on.
+        mismatches = conn.execute(
+            'SELECT COUNT(*) FROM "das__x".products '
+            "WHERE CAST(_loaded_at AS DATE) <> _loaded_on "
+            "OR CAST(_extracted_at AS DATE) <> _extracted_on"
+        ).fetchone()
+        assert (mismatches[0] if mismatches else 0) == 0
+    finally:
+        conn.close()
+
+
+def test_load_loaded_at_is_constant_within_one_load(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    """All rows produced by a single `das load` share one _loaded_at."""
+    _setup_workspace(workspace, cli_runner)
+    # Two landing files with different extract dates / load_ids — but a single load.
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 1, "Name": "A"}],
+        extracted_on="2023-11-14",
+        load_id="1700000000",
+    )
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 2, "Name": "B"}],
+        extracted_on="2024-06-01",
+        load_id="1717200000",  # 2024-06-01 03:00:00 UTC (within that day)
+    )
+
+    result = cli_runner.invoke(app, ["load", "x"])
+    assert result.exit_code == 0, result.output
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        rows = conn.execute(
+            'SELECT DISTINCT _loaded_at FROM "das__x".products'
+        ).fetchall()
+        assert len(rows) == 1, f"expected one _loaded_at, got {rows}"
+
+        # Two distinct _extracted_on values (one per file).
+        ext_dates = conn.execute(
+            'SELECT DISTINCT _extracted_on FROM "das__x".products ORDER BY _extracted_on'
+        ).fetchall()
+        assert [r[0] for r in ext_dates] == [
+            date(2023, 11, 14),
+            date(2024, 6, 1),
+        ]
+    finally:
+        conn.close()
+
+
+def test_load_loaded_at_ge_extracted_at(workspace: Path, cli_runner: CliRunner) -> None:
+    """_loaded_at >= _extracted_at for every row."""
+    _setup_workspace(workspace, cli_runner)
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 1, "Name": "A"}],
+        extracted_on="2023-11-14",
+        load_id="1700000000",
+    )
+
+    cli_runner.invoke(app, ["load", "x"])
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        bad = conn.execute(
+            'SELECT COUNT(*) FROM "das__x".products WHERE _loaded_at < _extracted_at'
+        ).fetchone()
+        assert (bad[0] if bad else 0) == 0
+    finally:
+        conn.close()

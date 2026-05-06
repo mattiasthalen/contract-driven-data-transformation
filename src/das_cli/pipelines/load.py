@@ -1,6 +1,6 @@
 """P2: read landing files, project per ODCS, append to DuckDB.
 
-See ADR-0004, ADR-0008, ADR-0012.
+See ADR-0004, ADR-0008, ADR-0012, ADR-0013.
 """
 
 from __future__ import annotations
@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -101,6 +102,11 @@ def _build_load_resource(
         schema_contract=schema_contract,
     )
     def _gen() -> Iterator[dict[str, Any]]:
+        # See ADR-0013: per-load load-time stamp from dlt's load package.
+        pkg = dlt.current.load_package_state()
+        loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
+        loaded_on = loaded_at.date()
+
         # Load latest hashes from destination for this resource.
         if primary_key:
             latest = load_latest_hash_from_duckdb(
@@ -118,8 +124,22 @@ def _build_load_resource(
         def _projected_iter() -> Iterator[dict[str, Any]]:
             for line in _iter_landing(landing_dir):
                 raw = line.get("_data", line)
+                # See ADR-0013: per-row extract stamp from line._dlt_load_id.
+                extract_load_id = line.get("_dlt_load_id")
+                if extract_load_id is None:
+                    raise ValueError(
+                        f"landing line missing _dlt_load_id (table={table_name}); "
+                        "cannot derive _extracted_at"
+                    )
+                extracted_at = datetime.fromtimestamp(float(extract_load_id), tz=UTC)
+                extracted_on = extracted_at.date()
+
                 projected = _project_record(raw, contract)
                 projected["_row_hash"] = compute_row_hash(raw, exclude=hash_exclude)
+                projected["_extracted_at"] = extracted_at
+                projected["_extracted_on"] = extracted_on
+                projected["_loaded_at"] = loaded_at
+                projected["_loaded_on"] = loaded_on
                 yield projected
 
         if change_filter is None:
