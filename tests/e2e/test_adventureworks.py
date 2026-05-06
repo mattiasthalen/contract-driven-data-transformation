@@ -61,3 +61,14 @@ def test_adventureworks_bootstrap_extract_load(workspace: Path, cli_runner: CliR
     finally:
         db.close()
     assert count >= 1, "expected at least one product row"
+
+    db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        nulls = db.execute(
+            'SELECT COUNT(*) FROM "das__adventureworks".products '
+            "WHERE _extracted_at IS NULL OR _extracted_on IS NULL "
+            "OR _loaded_at IS NULL OR _loaded_on IS NULL"
+        ).fetchone()
+        assert (nulls[0] if nulls else 0) == 0, "metadata columns must be NOT NULL"
+    finally:
+        db.close()
