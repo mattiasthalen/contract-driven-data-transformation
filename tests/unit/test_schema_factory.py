@@ -91,6 +91,23 @@ def test_primary_keys_for_collects_pk_names() -> None:
     assert primary_keys_for(c) == ["a", "b"]
 
 
+def test_metadata_columns_added() -> None:
+    """build_dlt_columns must add _extracted_at/_on, _loaded_at/_on, _row_hash."""
+    c = make_contract([{"name": "x", "logicalType": "string"}])
+    cols = build_dlt_columns(c)
+    expected = {
+        "_extracted_at": ("timestamp", False),
+        "_extracted_on": ("date", False),
+        "_loaded_at": ("timestamp", False),
+        "_loaded_on": ("date", False),
+        "_row_hash": ("text", False),
+    }
+    for name, (data_type, nullable) in expected.items():
+        assert name in cols, f"missing column {name}"
+        assert cols[name]["data_type"] == data_type, f"{name}: wrong data_type"
+        assert cols[name]["nullable"] is nullable, f"{name}: wrong nullable"
+
+
 def test_unknown_decimal_format_raises() -> None:
     c = make_contract([{"name": "x", "logicalType": "number", "physicalType": "decimal(bad)"}])
     with pytest.raises(ValueError):
