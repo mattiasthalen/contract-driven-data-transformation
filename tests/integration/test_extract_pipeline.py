@@ -175,3 +175,78 @@ def test_extract_plain_mode_emits_per_resource_lines(
     out = capsys.readouterr().out
     assert "products: started" in out
     assert "products: 2 rows" in out
+
+
+def test_extract_openapi_with_explicit_endpoint(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    """Non-OData REST source with das.endpoint extracts end-to-end."""
+    (workspace / "das.yaml").write_text(
+        "target: { destination: duckdb, credentials: { database: ./das.duckdb } }\n"
+        "landing: { bucket_url: ./landing, credentials: {} }\n"
+        "contracts: { root: ./contracts }\n"
+        "dataset: {}\n"
+        "defaults:\n"
+        "  write_disposition: append\n"
+        "  change_detection: row_hash\n"
+        "  schema_contract: { tables: freeze, columns: freeze, data_type: freeze }\n"
+    )
+    src = workspace / "contracts" / "northwind"
+    src.mkdir(parents=True)
+    (src / "_source.yml").write_text(
+        "type: openapi\n"
+        "endpoint: https://example.test/api/v1\n"
+        "spec: { kind: openapi, swagger_url: https://example.test/api/v1/swagger.json }\n"
+        "auth: { type: none }\n"
+    )
+    (src / "customers.odcs.yaml").write_text(
+        "apiVersion: v3.0.0\n"
+        "kind: DataContract\n"
+        "id: northwind.customers\n"
+        "name: Customers\n"
+        "version: 0.1.0\n"
+        "status: draft\n"
+        "info: { title: Customers, owner: data-platform }\n"
+        "schema:\n"
+        "  - name: customers\n"
+        "    physicalName: customers\n"
+        "    physicalType: table\n"
+        "    properties:\n"
+        "      - { name: customer_id, logicalType: string, required: true, primaryKey: true }\n"
+        "customProperties:\n"
+        "  - property: das.endpoint\n"
+        "    value: { path: /Customers, response_path: null,"
+        " pagination: { type: none } }\n"
+    )
+
+    with responses.RequestsMock() as rsps:
+        rsps.add(
+            responses.GET,
+            "https://example.test/api/v1/Customers",
+            json=[
+                {"customerId": "ALFKI", "companyName": "Alfreds"},
+                {"customerId": "ANATR", "companyName": "Ana Trujillo"},
+            ],
+            status=200,
+        )
+        result = cli_runner.invoke(app, ["extract", "northwind"])
+
+    assert result.exit_code == 0, result.stdout + (
+        result.stderr if hasattr(result, "stderr") else ""
+    )
+
+    customers_dir = workspace / "landing" / "northwind" / "customers"
+    assert customers_dir.exists()
+    rows: list[dict] = []
+    for f in customers_dir.rglob("*.jsonl*"):
+        text = (
+            gzip.decompress(f.read_bytes()).decode()
+            if f.suffix == ".gz"
+            else f.read_text()
+        )
+        for line in text.strip().splitlines():
+            rows.append(json.loads(line))
+
+    data_rows = [r for r in rows if "_data" in r]
+    customer_ids = {r["_data"]["customerId"] for r in data_rows}
+    assert customer_ids == {"ALFKI", "ANATR"}
