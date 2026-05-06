@@ -103,6 +103,14 @@ das.duckdb
 *.duckdb.wal
 """
 
+ENV_TEMPLATE = """\
+# Workspace overrides (defaults work; uncomment to override)
+# DAS_TARGET_DB=./das.duckdb
+# DAS_LANDING_URL=./landing
+
+# Source credentials — populated by `das source add`
+"""
+
 
 @app.command()
 def init(
@@ -129,6 +137,13 @@ def init(
     if not gitignore.exists():
         gitignore.write_text(GITIGNORE_TEMPLATE)
         info(f"wrote {gitignore.relative_to(cwd)}")
+
+    env_path = cwd / ".env"
+    if env_path.exists():
+        info(".env exists; not modified")
+    else:
+        env_path.write_text(ENV_TEMPLATE)
+        info(f"wrote {env_path.relative_to(cwd)}")
 
     success("workspace initialized")
 
