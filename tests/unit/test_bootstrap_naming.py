@@ -1,0 +1,62 @@
+from das_cli.bootstrap.naming import pluralize, snake_case
+
+
+def test_camel_case() -> None:
+    assert snake_case("ProductId") == "product_id"
+    assert snake_case("ListPrice") == "list_price"
+    assert snake_case("ProductNumber") == "product_number"
+
+
+def test_acronyms() -> None:
+    assert snake_case("URLSlug") == "url_slug"
+    assert snake_case("HTTPSConnection") == "https_connection"
+
+
+def test_already_snake() -> None:
+    assert snake_case("already_snake") == "already_snake"
+
+
+def test_all_lower() -> None:
+    assert snake_case("name") == "name"
+
+
+def test_with_digits() -> None:
+    assert snake_case("AddressLine1") == "address_line1"
+
+
+def test_empty() -> None:
+    assert snake_case("") == ""
+
+
+# --- pluralize ---
+
+
+def test_pluralize_common() -> None:
+    assert pluralize("Product") == "products"
+    assert pluralize("Order") == "orders"
+    assert pluralize("Customer") == "customers"
+
+
+def test_pluralize_already_plural() -> None:
+    assert pluralize("Products") == "products"
+    assert pluralize("orders") == "orders"
+
+
+def test_pluralize_ends_in_y_consonant() -> None:
+    # y after consonant → ies
+    assert pluralize("Category") == "categories"
+    assert pluralize("City") == "cities"
+
+
+def test_pluralize_ends_in_y_vowel() -> None:
+    # y after vowel → keep y + s
+    assert pluralize("Day") == "days"
+    assert pluralize("Key") == "keys"
+    assert pluralize("Boy") == "boys"
+
+
+def test_pluralize_camel_case_input() -> None:
+    # CamelCase is snake-cased first
+    assert pluralize("SalesOrder") == "sales_orders"
+    # WorkflowStatus → workflow_status → ends in "s" → treated as already plural
+    assert pluralize("WorkflowStatus") == "workflow_status"

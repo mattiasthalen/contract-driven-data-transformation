@@ -1,0 +1,97 @@
+import pytest
+
+from das_cli.contracts.odcs import OdcsContract
+from das_cli.dlt_glue.schema_factory import (
+    build_dlt_columns,
+    primary_keys_for,
+)
+
+
+def make_contract(properties: list[dict[str, object]]) -> OdcsContract:
+    return OdcsContract.model_validate(
+        {
+            "apiVersion": "v3.0.0",
+            "kind": "DataContract",
+            "id": "x.y",
+            "name": "y",
+            "version": "0.1.0",
+            "status": "draft",
+            "schema": [
+                {
+                    "name": "y",
+                    "physicalName": "y",
+                    "physicalType": "table",
+                    "properties": properties,
+                }
+            ],
+        }
+    )
+
+
+def test_string_maps_to_text() -> None:
+    c = make_contract([{"name": "x", "logicalType": "string"}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["data_type"] == "text"
+
+
+def test_integer_maps_to_bigint() -> None:
+    c = make_contract([{"name": "x", "logicalType": "integer"}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["data_type"] == "bigint"
+
+
+def test_decimal_with_precision_scale() -> None:
+    c = make_contract([{"name": "x", "logicalType": "number", "physicalType": "decimal(19,4)"}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["data_type"] == "decimal"
+    assert cols["x"]["precision"] == 19
+    assert cols["x"]["scale"] == 4
+
+
+def test_number_without_physical_type_maps_to_double() -> None:
+    c = make_contract([{"name": "x", "logicalType": "number"}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["data_type"] == "double"
+
+
+def test_boolean_maps_to_bool() -> None:
+    c = make_contract([{"name": "x", "logicalType": "boolean"}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["data_type"] == "bool"
+
+
+def test_required_becomes_not_nullable() -> None:
+    c = make_contract([{"name": "x", "logicalType": "string", "required": True}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["nullable"] is False
+
+
+def test_primary_key_propagates() -> None:
+    c = make_contract([{"name": "x", "logicalType": "integer", "primaryKey": True}])
+    cols = build_dlt_columns(c)
+    assert cols["x"]["primary_key"] is True
+
+
+def test_row_hash_column_added() -> None:
+    c = make_contract([{"name": "x", "logicalType": "string"}])
+    cols = build_dlt_columns(c)
+    assert "_row_hash" in cols
+    assert cols["_row_hash"]["data_type"] == "text"
+    assert cols["_row_hash"]["nullable"] is False
+
+
+def test_primary_keys_for_collects_pk_names() -> None:
+    c = make_contract(
+        [
+            {"name": "a", "logicalType": "integer", "primaryKey": True},
+            {"name": "b", "logicalType": "integer", "primaryKey": True},
+            {"name": "c", "logicalType": "string"},
+        ]
+    )
+    assert primary_keys_for(c) == ["a", "b"]
+
+
+def test_unknown_decimal_format_raises() -> None:
+    c = make_contract([{"name": "x", "logicalType": "number", "physicalType": "decimal(bad)"}])
+    with pytest.raises(ValueError):
+        build_dlt_columns(c)

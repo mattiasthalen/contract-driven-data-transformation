@@ -1,0 +1,15 @@
+- id: das-validate
+  name: das validate
+  description: Validate DAS contracts (das.yaml, _source.yml, ODCS files).
+  entry: das validate
+  language: python
+  files: '^(das\.yaml|contracts/.*\.(yml|yaml))$'
+  pass_filenames: false
+
+- id: das-doctor
+  name: das doctor
+  description: Check workspace connectivity (sources reachable, target writable).
+  entry: das doctor
+  language: python
+  pass_filenames: false
+  stages: [manual]

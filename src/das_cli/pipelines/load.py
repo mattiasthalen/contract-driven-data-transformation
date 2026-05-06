@@ -1,0 +1,217 @@
+"""P2: read landing files, project per ODCS, append to DuckDB.
+
+See ADR-0004, ADR-0008, ADR-0012.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import dlt
+
+from das_cli.config import load_das_config
+from das_cli.contracts.custom_properties import get_das_value
+from das_cli.contracts.loader import LoadedContract, discover_sources, load_source_contracts
+from das_cli.dlt_glue.dataset import resolve_dataset_name
+from das_cli.dlt_glue.schema_factory import (
+    build_dlt_columns,
+    primary_keys_for,
+)
+from das_cli.pipelines.change_detection import (
+    ChangeDetectionFilter,
+    load_latest_hash_from_duckdb,
+)
+from das_cli.pipelines.row_hash import compute_row_hash
+
+# See ADR-0012: schema_contract: freeze.
+# `tables` is always "evolve" — it allows dlt to create the destination table on first load;
+# tables=freeze would block that. The user cannot override `tables` in v0.1 (see ADR-0012:
+# evolve is the only safe value given dlt's first-load behavior).
+# `columns` and `data_type` are user-configurable via das.yaml defaults.schema_contract.
+_TABLES_MODE = "evolve"
+
+
+def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
+    """Project one record through the contract — physicalName → name."""
+    schema = contract.contract.primary_schema
+    out: dict[str, Any] = {}
+    for prop in schema.properties:
+        source_path = get_das_value(prop.custom_properties, "das.source_path")
+        if source_path:
+            value = _resolve_path(record, source_path)
+        else:
+            phys = prop.physicalName or prop.name
+            value = record.get(phys)
+        out[prop.name] = value
+    return out
+
+
+def _resolve_path(record: dict[str, Any], path: str) -> Any:
+    parts = path.split(".")
+    cur: Any = record
+    for p in parts:
+        if not isinstance(cur, dict):
+            return None
+        cur = cur.get(p)
+    return cur
+
+
+def _iter_landing(landing_dir: Path) -> Iterator[dict[str, Any]]:
+    if not landing_dir.exists():
+        return
+    for f in sorted(landing_dir.rglob("*.jsonl*")):
+        if f.suffix == ".gz":
+            with gzip.open(f, "rt", encoding="utf-8") as fh:
+                yield from _iter_lines(fh)
+        else:
+            with open(f, encoding="utf-8") as fh:
+                yield from _iter_lines(fh)
+
+
+def _iter_lines(fh: Any) -> Iterator[dict[str, Any]]:
+    for line in fh:
+        line = line.strip()
+        if not line:
+            continue
+        yield json.loads(line)
+
+
+def _build_load_resource(
+    contract: LoadedContract,
+    *,
+    landing_dir: Path,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    db_path: str,
+    dataset: str,
+    schema_contract: dict[str, str],
+) -> Any:
+    cols = build_dlt_columns(contract.contract)
+    table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
+
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
+        name=table_name,
+        write_disposition="append",
+        primary_key=primary_key or None,
+        columns=cols,
+        schema_contract=schema_contract,
+    )
+    def _gen() -> Iterator[dict[str, Any]]:
+        # Load latest hashes from destination for this resource.
+        if primary_key:
+            latest = load_latest_hash_from_duckdb(
+                db_path=db_path,
+                dataset=dataset,
+                table=table_name,
+                primary_key=primary_key,
+            )
+            change_filter: ChangeDetectionFilter | None = ChangeDetectionFilter(
+                primary_key=primary_key, latest_hash=latest
+            )
+        else:
+            change_filter = None
+
+        def _projected_iter() -> Iterator[dict[str, Any]]:
+            for line in _iter_landing(landing_dir):
+                raw = line.get("_data", line)
+                projected = _project_record(raw, contract)
+                projected["_row_hash"] = compute_row_hash(raw, exclude=hash_exclude)
+                yield projected
+
+        if change_filter is None:
+            yield from _projected_iter()
+        else:
+            yield from change_filter(_projected_iter())
+
+    return _gen
+
+
+def run_load(
+    *,
+    config_path: Path | str,
+    only_source: str | None = None,
+    only_resources: list[str] | None = None,
+) -> dict[str, Any]:
+    """Run the single P2 pipeline. Returns a summary dict (rows per (source, resource))."""
+    cfg = load_das_config(config_path)
+    contracts_root = (Path(config_path).parent / cfg.contracts.root).resolve()
+    sources = discover_sources(contracts_root)
+
+    if only_source:
+        sources = [s for s in sources if s.name == only_source]
+        if not sources:
+            raise FileNotFoundError(f"Source '{only_source}' not found")
+
+    db_path = cfg.target.credentials.get("database", "./das.duckdb")
+
+    pipeline = dlt.pipeline(
+        pipeline_name="das_load",
+        destination=dlt.destinations.duckdb(
+            credentials=db_path,
+            # Preserve `<prefix>__<source>` literally. dlt 1.x normalizes "das__x" → "das_x" by
+            # default; we want the explicit double-underscore to reflect ADR-0008's prefix
+            # convention.
+            enable_dataset_name_normalization=False,
+        ),
+        pipelines_dir=".dlt/pipelines",
+    )
+
+    summary: dict[str, Any] = {"sources": {}}
+
+    # Build schema_contract from user config. `tables` is always "evolve" — it cannot be
+    # user-overridden because tables=freeze blocks legitimate first-load table creation (ADR-0012).
+    # `columns` and `data_type` are effective user knobs for v0.1.
+    schema_contract: dict[str, str] = {
+        "tables": _TABLES_MODE,
+        "columns": cfg.defaults.schema_contract.columns,
+        "data_type": cfg.defaults.schema_contract.data_type,
+    }
+
+    bucket_url = cfg.landing.bucket_url
+    if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
+        landing_root = Path(bucket_url).expanduser()
+    else:
+        landing_root = Path(bucket_url)
+
+    resources: list[Any] = []
+    dataset_per_resource: list[tuple[Any, str]] = []
+    for src in sources:
+        contracts = load_source_contracts(src.path)
+        if only_resources:
+            wanted = set(only_resources)
+            contracts = [c for c in contracts if c.resource_name in wanted]
+        if not contracts:
+            continue
+        dataset = resolve_dataset_name(src.name, prefix=cfg.dataset.prefix)
+        for c in contracts:
+            hash_exclude = set(
+                get_das_value(c.contract.custom_properties, "das.hash_exclude") or []
+            )
+            res = _build_load_resource(
+                c,
+                landing_dir=landing_root / src.name / c.resource_name,
+                hash_exclude=hash_exclude,
+                primary_key=primary_keys_for(c.contract),
+                db_path=db_path,
+                dataset=dataset,
+                schema_contract=schema_contract,
+            )
+            resources.append(res)
+            dataset_per_resource.append((res, dataset))
+
+    if not resources:
+        return summary
+
+    # One pipeline run per dataset (dlt requires a single dataset_name per run).
+    by_dataset: dict[str, list[Any]] = {}
+    for res, ds in dataset_per_resource:
+        by_dataset.setdefault(ds, []).append(res)
+
+    for dataset, rs in by_dataset.items():
+        pipeline.run(rs, dataset_name=dataset)
+
+    return summary

@@ -1,0 +1,21 @@
+# Architecture Decision Records
+
+This directory contains MADR-format ADRs documenting architectural choices for
+das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
+
+## Index
+
+| # | Title | Status |
+|---|---|---|
+| 0001 | Python over Go for the CLI | Accepted |
+| 0002 | Two-pipeline architecture (extract vs. load) | Accepted |
+| 0003 | P1 uses dlt's pipeline with `_data: json` blob pattern | Accepted |
+| 0004 | Append + row-hash change detection over SCD2 merge | Accepted |
+| 0005 | ODCS v3 for resource contracts; custom `_source.yml` for connection | Accepted |
+| 0006 | Bootstrap mix: custom OData parser, `datacontract-cli` for OpenAPI | Accepted |
+| 0007 | Secrets via Jinja `env_var(...)` only — no `.dlt/secrets.toml` | Accepted |
+| 0008 | One P2 pipeline; one P1 pipeline per source | Accepted |
+| 0009 | dlt config flows via Python objects, not `.dlt/config.toml` | Accepted |
+| 0010 | CLI tests live in the CLI repo; user workspaces get only `das doctor`/`das validate` wrappers | Accepted |
+| 0011 | `das.*` namespace for ODCS `customProperties` | Accepted |
+| 0012 | Schema enforcement via `data_type: freeze` plus contract projection | Accepted |
