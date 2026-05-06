@@ -155,6 +155,22 @@ def _source_env_prefix(name: str) -> str:
     return collapsed.strip("_")
 
 
+def _gitignore_already_covers_env(text: str) -> bool:
+    """Return True if `text` contains a non-comment line equal to `.env`.
+
+    Only the unqualified `.env` pattern satisfies the contract; `.env.*`,
+    `!.env.example`, and comments are ignored. Used by `das init` to decide
+    whether a pre-existing `.gitignore` already protects the user's secrets.
+    """
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or line.startswith("!"):
+            continue
+        if line == ".env":
+            return True
+    return False
+
+
 def _source_yml_template(source_type: str, url: str, auth_type: str) -> str:
     auth_block = "  type: none"
     if auth_type == "bearer":
