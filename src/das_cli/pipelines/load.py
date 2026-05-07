@@ -24,7 +24,7 @@ from das_cli.dlt_glue.schema_factory import (
 )
 from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
-    load_latest_hash_from_duckdb,
+    load_latest_hash,
 )
 from das_cli.pipelines.row_hash import compute_row_hash
 from das_cli.progress import ProgressHandle
@@ -111,7 +111,7 @@ def _build_load_resource(
     landing_dir: Path,
     hash_exclude: set[str],
     primary_key: list[str],
-    db_path: str,
+    pipeline: dlt.Pipeline,
     dataset: str,
     schema_contract: dict[str, str],
     progress_handle: ProgressHandle | None = None,
@@ -132,10 +132,10 @@ def _build_load_resource(
         loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
         loaded_on = loaded_at.date()
 
-        # Load latest hashes from destination for this resource.
+        # Load latest hashes from destination for this resource. See ADR-0016.
         if primary_key:
-            latest = load_latest_hash_from_duckdb(
-                db_path=db_path,
+            latest = load_latest_hash(
+                pipeline=pipeline,
                 dataset=dataset,
                 table=table_name,
                 primary_key=primary_key,
@@ -250,7 +250,7 @@ def run_load(
                 landing_dir=landing_root / src.name / c.resource_name,
                 hash_exclude=hash_exclude,
                 primary_key=primary_keys_for(c.contract),
-                db_path=db_path,
+                pipeline=pipeline,
                 dataset=dataset,
                 schema_contract=schema_contract,
                 progress_handle=progress_handle,
