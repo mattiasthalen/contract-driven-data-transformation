@@ -94,7 +94,7 @@ contracts:
     )
     (tmp_path / "contracts").mkdir()
     result = cli_runner.invoke(app, ["doctor"])
-    assert result.exit_code != 0
+    assert result.exit_code == 4
     assert "credentials.catalog" in result.output
 
 
@@ -119,5 +119,5 @@ contracts:
     )
     (tmp_path / "contracts").mkdir()
     result = cli_runner.invoke(app, ["doctor"])
-    assert result.exit_code != 0
+    assert result.exit_code == 4
     assert "credentials.storage" in result.output
