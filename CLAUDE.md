@@ -18,6 +18,20 @@ ADRs harden at the main-branch boundary, not at authoring time:
   `Status: Supersedes ADR-NNNN` and update the old one's status to
   `Superseded by ADR-MMMM`.
 
+### Pre-merge ADR check
+
+Before opening or merging a PR that adds, removes, or renumbers an ADR:
+
+1. Rebase on `main` and confirm no ADR file number on the branch collides
+   with one already on `main`. If a collision exists, renumber the branch's
+   ADR(s) before opening the PR (renumbering is allowed pre-merge per the
+   lifecycle policy above).
+2. Run `head -1 docs/adrs/0*.md` and confirm every ADR file has a matching
+   row in `docs/adrs/README.md` whose title equals the file's `# NNNN.`
+   heading verbatim.
+3. Confirm `docs/adrs/README.md` has no rows referring to ADR numbers that
+   don't exist as files.
+
 ### Before changing architectural behavior
 
 1. Read the relevant ADR(s). Search by topic in `docs/adrs/`.
