@@ -674,7 +674,7 @@ def load(
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
 ) -> None:
-    """P2: load ./landing/ → DuckDB with contract enforcement."""
+    """P2: load ./landing/ → warehouse with contract enforcement."""
     import sys
 
     from das_cli.config import load_das_config

@@ -1,6 +1,7 @@
-"""P2: read landing files, project per ODCS, append to DuckDB.
+"""P2: read landing files, project per ODCS, append to the warehouse.
 
-See ADR-0004, ADR-0008, ADR-0012, ADR-0013.
+The warehouse is dlt-driven; supported destinations are dispatched in
+`_build_destination`. See ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016.
 """
 
 from __future__ import annotations
