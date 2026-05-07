@@ -59,13 +59,14 @@ target:
   destination: ducklake
   credentials:
     catalog: ./das.ducklake          # local DuckDB-file catalog
-    storage_path: ./ducklake_data    # local Parquet output dir
+    storage: ./ducklake_data         # local Parquet output dir
 ```
 
-Credential keys are passed through to `dlt.destinations.ducklake(**creds)`.
-Exact key names follow dlt's spelling — das-cli does not translate. The
-final names are confirmed against dlt's signature when wiring the e2e test;
-this design adopts whatever dlt uses.
+Credential key names follow dlt's spelling. dlt 1.26's
+`DuckLakeCredentials` exposes `catalog`, `storage`, `ducklake_name`,
+`metadata_schema`. The whole `target.credentials` mapping is passed
+through as `dlt.destinations.ducklake(credentials=creds, ...)`; das-cli
+does not translate field names.
 
 Today's DuckDB shape stays unchanged:
 
@@ -95,7 +96,7 @@ def _build_destination(target: TargetConfig) -> Any:
         )
     if name == "ducklake":
         return dlt.destinations.ducklake(
-            **creds,
+            credentials=creds,
             enable_dataset_name_normalization=False,
         )
     raise ValueError(
@@ -220,9 +221,10 @@ Each step is a separately-green commit.
 - **`pipeline.sql_client()` missing-table exception.** dlt's class may
   differ from today's `duckdb.CatalogException`. Discoverable in step 2;
   the implementation adopts the actual class.
-- **DuckLake credential key names.** `catalog` vs `catalog_path` vs other.
-  Discoverable in step 4; das-cli adopts dlt's spelling rather than
-  translating.
+- **DuckLake credential key names.** Confirmed against dlt 1.26's
+  `DuckLakeCredentials`: `catalog`, `storage`, `ducklake_name`,
+  `metadata_schema`. das-cli forwards the entire `credentials` dict
+  unchanged.
 - **DuckLake first-load behaviour.** Empty-catalog initialization may
   surface differently than DuckDB's "table not found." Step 5's two-cycle
   test catches it.
