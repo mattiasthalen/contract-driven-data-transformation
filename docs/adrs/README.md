@@ -20,5 +20,5 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0011 | `das.*` namespace for ODCS `customProperties` | Accepted |
 | 0012 | Schema enforcement via `data_type: freeze` plus contract projection | Accepted |
 | 0013 | Load-date semantics: hive partition + derived staging columns | Accepted |
-| 0014 | Per-resource `das.endpoint` for HTTP source resolution        | Accepted |
-| 0015 | Extend OpenAPI bootstrap to walk paths                        | Accepted |
+| 0014 | Per-resource `das.endpoint` for HTTP source resolution | Accepted |
+| 0015 | Extend OpenAPI bootstrap to walk `paths` | Accepted |
