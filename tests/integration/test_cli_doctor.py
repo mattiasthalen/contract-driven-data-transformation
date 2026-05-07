@@ -63,3 +63,61 @@ def test_doctor_fails_when_das_yaml_invalid(
     (tmp_path / "das.yaml").write_text("not: valid: yaml: !!!:")
     result = cli_runner.invoke(app, ["doctor"])
     assert result.exit_code == 4
+
+
+def test_doctor_passes_clean_ducklake_workspace(
+    ducklake_workspace: Path, cli_runner: CliRunner
+) -> None:
+    # The fixture writes a complete das.yaml; doctor should pass it.
+    result = cli_runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0, result.output
+
+
+def test_doctor_flags_ducklake_missing_catalog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cli_runner: CliRunner
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        """\
+target:
+  destination: ducklake
+  credentials:
+    storage: ./ducklake_data
+
+landing:
+  bucket_url: ./landing
+  credentials: {}
+
+contracts:
+  root: ./contracts
+"""
+    )
+    (tmp_path / "contracts").mkdir()
+    result = cli_runner.invoke(app, ["doctor"])
+    assert result.exit_code != 0
+    assert "credentials.catalog" in result.output
+
+
+def test_doctor_flags_ducklake_missing_storage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cli_runner: CliRunner
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        """\
+target:
+  destination: ducklake
+  credentials:
+    catalog: ./test.ducklake
+
+landing:
+  bucket_url: ./landing
+  credentials: {}
+
+contracts:
+  root: ./contracts
+"""
+    )
+    (tmp_path / "contracts").mkdir()
+    result = cli_runner.invoke(app, ["doctor"])
+    assert result.exit_code != 0
+    assert "credentials.storage" in result.output

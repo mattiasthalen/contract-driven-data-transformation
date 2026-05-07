@@ -28,11 +28,17 @@ def run_doctor(das_yaml_path: Path | str) -> list[DoctorIssue]:
     except Exception as e:
         return [DoctorIssue("workspace", f"das.yaml invalid: {e}")]
 
-    # Target — for v0.1, just verify it's a duckdb destination with a database key.
+    # Target — sanity-check known destinations. See ADR-0016.
     if cfg.target.destination == "duckdb":
         db = cfg.target.credentials.get("database")
         if not db:
             issues.append(DoctorIssue("target", "duckdb destination missing credentials.database"))
+    elif cfg.target.destination == "ducklake":
+        creds = cfg.target.credentials
+        if not creds.get("catalog"):
+            issues.append(DoctorIssue("target", "ducklake destination missing credentials.catalog"))
+        if not creds.get("storage"):
+            issues.append(DoctorIssue("target", "ducklake destination missing credentials.storage"))
 
     # Each source: parse _source.yml, ping the spec URL.
     contracts_root = (p.parent / cfg.contracts.root).resolve()
