@@ -20,22 +20,23 @@ and downstream modeling belong in the layers above (dbt, SQLMesh, etc.).
 
 ## How it works
 
-das-cli runs two pipelines per source:
+das-cli works in three steps — a one-time bootstrap, then two pipelines per
+ingest:
 
 1. **Bootstrap a contract** — point das-cli at an OData service or OpenAPI
    spec; it emits an editable ODCS v3 contract per resource, plus a
-   `_source.yml` for connection details. (See ADR-0005, ADR-0006, ADR-0015.)
+   `_source.yml` for connection details. (ADR-0005, ADR-0006, ADR-0015.)
 
 2. **P1 — land** — extract raw records into a compressed JSONL landing zone
    under `./landing/`, hive-partitioned by extract date. Each row is stored
-   as a `_data: json` blob — lossless, no schema applied. (See ADR-0002,
+   as a `_data: json` blob — lossless, no schema applied. (ADR-0002,
    ADR-0003.)
 
 3. **P2 — promote** — project the JSONL blobs into contract-enforced DuckDB
    staging tables. Schemas are frozen against the ODCS contract. Loads are
    append-only with row-hash change detection: each row's hash is compared
    against the latest hash per primary key in the destination, and only
-   changed rows are appended. (See ADR-0004, ADR-0008, ADR-0012.)
+   changed rows are appended. (ADR-0004, ADR-0008, ADR-0012.)
 
 ## Quickstart
 
@@ -118,7 +119,8 @@ plans), see the **Documentation** section below and `CLAUDE.md`.
   *what's planned / shipped?*
 - [`docs/superpowers/plans/`](docs/superpowers/plans/) — implementation
   plans: *how is it being built?*
-- [`CLAUDE.md`](CLAUDE.md) — project rules and ADR lifecycle policy.
+- [`CLAUDE.md`](CLAUDE.md) — project rules and ADR lifecycle policy:
+  *what are the rules?*
 
 ## License
 
