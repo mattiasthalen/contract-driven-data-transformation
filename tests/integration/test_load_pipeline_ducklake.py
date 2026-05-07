@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from das_cli.cli import app
+from tests.conftest import ducklake_reader_pipeline
 
 CONTRACT = """\
 apiVersion: v3.0.0
@@ -69,20 +70,8 @@ def _write_landing(workspace: Path, records: list[dict[str, object]]) -> None:
 
 
 def _ducklake_count(workspace: Path, table: str) -> int:
-    """Count rows in das__x.<table> via a dlt pipeline pointed at the same DuckLake."""
-    import dlt
-
-    pipeline = dlt.pipeline(
-        pipeline_name="das_load",
-        destination=dlt.destinations.ducklake(
-            credentials={  # type: ignore[arg-type]
-                "catalog": f"duckdb:///{workspace / 'test.ducklake'}",
-                "storage": str(workspace / "ducklake_data"),
-            },
-            enable_dataset_name_normalization=False,
-        ),
-        pipelines_dir=str(workspace / ".dlt" / "pipelines"),
-    )
+    """Count rows in das__x.<table> via a reader pipeline pointed at the same DuckLake."""
+    pipeline = ducklake_reader_pipeline(workspace)
     with pipeline.sql_client() as c:
         rows = c.execute_sql(f'SELECT COUNT(*) FROM "das__x".{table}')
         assert rows is not None

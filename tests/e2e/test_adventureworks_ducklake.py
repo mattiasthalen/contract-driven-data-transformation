@@ -1,9 +1,9 @@
 from pathlib import Path
 
-import dlt
 from typer.testing import CliRunner
 
 from das_cli.cli import app
+from tests.conftest import ducklake_reader_pipeline
 
 
 def test_adventureworks_ducklake_bootstrap_extract_load(
@@ -44,17 +44,7 @@ def test_adventureworks_ducklake_bootstrap_extract_load(
     load = cli_runner.invoke(app, ["load", "adventureworks", "--resource", "products"])
     assert load.exit_code == 0, load.stdout + load.stderr
 
-    pipeline = dlt.pipeline(
-        pipeline_name="das_load_read",
-        destination=dlt.destinations.ducklake(
-            credentials={  # type: ignore[arg-type]
-                "catalog": f"duckdb:///{ducklake_workspace / 'test.ducklake'}",
-                "storage": str(ducklake_workspace / "ducklake_data"),
-            },
-            enable_dataset_name_normalization=False,
-        ),
-        pipelines_dir=str(ducklake_workspace / ".dlt" / "pipelines_read"),
-    )
+    pipeline = ducklake_reader_pipeline(ducklake_workspace)
     with pipeline.sql_client() as c:
         rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
         assert rows is not None

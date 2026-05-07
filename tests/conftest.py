@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from typer.testing import CliRunner
+
+if TYPE_CHECKING:
+    import dlt
 
 
 @pytest.fixture()
@@ -63,6 +67,32 @@ defaults:
 """
     )
     yield tmp_path
+
+
+def ducklake_reader_pipeline(
+    workspace: Path,
+    *,
+    pipeline_name: str = "das_load_read",
+) -> dlt.Pipeline:
+    """A reader dlt pipeline pointed at the workspace's DuckLake.
+
+    Used by integration and e2e tests to query loaded data via `sql_client()`.
+    The default pipeline_name is distinct from the writer's `das_load` so the
+    reader doesn't collide with writer state.
+    """
+    import dlt
+
+    return dlt.pipeline(
+        pipeline_name=pipeline_name,
+        destination=dlt.destinations.ducklake(
+            credentials={  # type: ignore[arg-type]
+                "catalog": f"duckdb:///{workspace / 'test.ducklake'}",
+                "storage": str(workspace / "ducklake_data"),
+            },
+            enable_dataset_name_normalization=False,
+        ),
+        pipelines_dir=str(workspace / ".dlt" / pipeline_name),
+    )
 
 
 @pytest.fixture()
