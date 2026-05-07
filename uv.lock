@@ -386,7 +386,7 @@ name = "das-cli"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "dlt", extra = ["duckdb", "filesystem", "parquet"] },
+    { name = "dlt", extra = ["duckdb", "ducklake", "filesystem", "parquet"] },
     { name = "jinja2" },
     { name = "pydantic" },
     { name = "pyodata" },
@@ -411,7 +411,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dlt", extras = ["duckdb", "filesystem", "parquet"], specifier = ">=1.0" },
+    { name = "dlt", extras = ["duckdb", "ducklake", "filesystem", "parquet"], specifier = ">=1.0" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyodata", specifier = ">=1.10" },
@@ -483,6 +483,10 @@ wheels = [
 [package.optional-dependencies]
 duckdb = [
     { name = "duckdb" },
+]
+ducklake = [
+    { name = "duckdb" },
+    { name = "pyarrow" },
 ]
 filesystem = [
     { name = "botocore" },

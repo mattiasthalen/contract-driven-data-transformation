@@ -39,3 +39,59 @@ def test_unknown_destination_raises_value_error() -> None:
     target = TargetConfig(destination="postgres", credentials={})
     with pytest.raises(ValueError, match=r"Unsupported target\.destination"):
         _build_destination(target)
+
+
+def test_ducklake_dispatch_returns_ducklake_destination() -> None:
+    target = TargetConfig(
+        destination="ducklake",
+        credentials={"catalog": "./das.ducklake", "storage": "./ducklake_data"},
+    )
+    dest = _build_destination(target)
+    # The dlt ducklake factory reports destination_type fully-qualified, like duckdb.
+    assert dest.destination_type == "dlt.destinations.ducklake"
+
+
+def test_ducklake_dispatch_disables_dataset_name_normalization() -> None:
+    target = TargetConfig(
+        destination="ducklake",
+        credentials={"catalog": "./das.ducklake", "storage": "./ducklake_data"},
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["enable_dataset_name_normalization"] is False
+
+
+def test_ducklake_dispatch_auto_prefixes_bare_catalog_path() -> None:
+    target = TargetConfig(
+        destination="ducklake",
+        credentials={"catalog": "./das.ducklake", "storage": "./ducklake_data"},
+    )
+    dest = _build_destination(target)
+    creds = dest.config_params["credentials"]
+    assert creds["catalog"] == "duckdb:///./das.ducklake"
+    assert creds["storage"] == "./ducklake_data"
+
+
+def test_ducklake_dispatch_passes_url_catalog_through() -> None:
+    target = TargetConfig(
+        destination="ducklake",
+        credentials={
+            "catalog": "postgresql://user:pw@host:5432/cat",
+            "storage": "./ducklake_data",
+        },
+    )
+    dest = _build_destination(target)
+    creds = dest.config_params["credentials"]
+    assert creds["catalog"] == "postgresql://user:pw@host:5432/cat"
+
+
+def test_ducklake_dispatch_passes_duckdb_url_catalog_through() -> None:
+    target = TargetConfig(
+        destination="ducklake",
+        credentials={
+            "catalog": "duckdb:///./other.ducklake",
+            "storage": "./ducklake_data",
+        },
+    )
+    dest = _build_destination(target)
+    creds = dest.config_params["credentials"]
+    assert creds["catalog"] == "duckdb:///./other.ducklake"

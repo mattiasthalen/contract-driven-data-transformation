@@ -53,7 +53,20 @@ def _build_destination(target: TargetConfig) -> Any:
             credentials=creds.get("database", "./das.duckdb"),
             enable_dataset_name_normalization=False,
         )
-    raise ValueError(f"Unsupported target.destination: {name!r}. Verified destinations: duckdb.")
+    if name == "ducklake":
+        catalog = creds.get("catalog")
+        if isinstance(catalog, str) and "://" not in catalog:
+            creds = {**creds, "catalog": f"duckdb:///{catalog}"}
+        # dlt's ducklake factory accepts a dict at runtime and converts to
+        # DuckLakeCredentials via dlt's spec machinery; the static type only
+        # advertises DuckLakeCredentials | None.
+        return dlt.destinations.ducklake(
+            credentials=creds,  # type: ignore[arg-type]
+            enable_dataset_name_normalization=False,
+        )
+    raise ValueError(
+        f"Unsupported target.destination: {name!r}. Verified destinations: duckdb, ducklake."
+    )
 
 
 def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
