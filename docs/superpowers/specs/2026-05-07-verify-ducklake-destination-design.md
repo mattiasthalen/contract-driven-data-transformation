@@ -58,15 +58,29 @@ verifiable slice; runnable in CI without external services.
 target:
   destination: ducklake
   credentials:
-    catalog: ./das.ducklake          # local DuckDB-file catalog
+    catalog: ./das.ducklake          # local DuckDB-file catalog (bare path)
     storage: ./ducklake_data         # local Parquet output dir
 ```
 
-Credential key names follow dlt's spelling. dlt 1.26's
-`DuckLakeCredentials` exposes `catalog`, `storage`, `ducklake_name`,
-`metadata_schema`. The whole `target.credentials` mapping is passed
-through as `dlt.destinations.ducklake(credentials=creds, ...)`; das-cli
-does not translate field names.
+**Catalog accepts both bare paths and SQLAlchemy URLs.** das-cli inspects
+the `catalog` value before forwarding it to `DuckLakeCredentials`:
+
+- If it contains `://`, it is treated as a SQLAlchemy URL and passed
+  through verbatim (e.g. `duckdb:///./das.ducklake`,
+  `postgresql://user:pass@host:5432/db`, `sqlite:///./catalog.sqlite`).
+  This is required for non-DuckDB catalog backends (Postgres, MySQL,
+  SQLite) and remains supported for users who prefer explicit URLs.
+- Otherwise it is treated as a local DuckDB-file path and prefixed
+  with `duckdb:///` before construction. This mirrors the existing
+  duckdb-destination UX, where `database: ./das.duckdb` is accepted as
+  a bare path.
+
+`storage` and the remaining `DuckLakeCredentials` fields
+(`ducklake_name`, `metadata_schema`) are forwarded verbatim. The whole
+mapping is then handed to `dlt.destinations.ducklake(credentials=creds, ...)`.
+
+The bare-path form is the only convenience; everything else is
+passthrough.
 
 Today's DuckDB shape stays unchanged:
 
@@ -95,6 +109,9 @@ def _build_destination(target: TargetConfig) -> Any:
             enable_dataset_name_normalization=False,
         )
     if name == "ducklake":
+        catalog = creds.get("catalog")
+        if isinstance(catalog, str) and "://" not in catalog:
+            creds = {**creds, "catalog": f"duckdb:///{catalog}"}
         return dlt.destinations.ducklake(
             credentials=creds,
             enable_dataset_name_normalization=False,
