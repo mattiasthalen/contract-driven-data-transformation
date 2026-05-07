@@ -22,6 +22,7 @@ from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
     primary_keys_for,
 )
+from das_cli.models.das_yaml import TargetConfig
 from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
     load_latest_hash,
@@ -35,6 +36,24 @@ from das_cli.progress import ProgressHandle
 # evolve is the only safe value given dlt's first-load behavior).
 # `columns` and `data_type` are user-configurable via das.yaml defaults.schema_contract.
 _TABLES_MODE = "evolve"
+
+
+def _build_destination(target: TargetConfig) -> Any:
+    """Construct a dlt destination from cfg.target. See ADR-0016.
+
+    Adding a new destination is one branch here plus a `dlt[<extra>]`
+    entry in pyproject.toml. enable_dataset_name_normalization=False is
+    unconditional — it implements ADR-0008's prefix-preservation policy
+    globally, not per-destination.
+    """
+    name = target.destination
+    creds = dict(target.credentials)
+    if name == "duckdb":
+        return dlt.destinations.duckdb(
+            credentials=creds.get("database", "./das.duckdb"),
+            enable_dataset_name_normalization=False,
+        )
+    raise ValueError(f"Unsupported target.destination: {name!r}. Verified destinations: duckdb.")
 
 
 def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
@@ -199,17 +218,9 @@ def run_load(
         if not sources:
             raise FileNotFoundError(f"Source '{only_source}' not found")
 
-    db_path = cfg.target.credentials.get("database", "./das.duckdb")
-
     pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name="das_load",
-        destination=dlt.destinations.duckdb(
-            credentials=db_path,
-            # Preserve `<prefix>__<source>` literally. dlt 1.x normalizes "das__x" → "das_x" by
-            # default; we want the explicit double-underscore to reflect ADR-0008's prefix
-            # convention.
-            enable_dataset_name_normalization=False,
-        ),
+        destination=_build_destination(cfg.target),
         pipelines_dir=".dlt/pipelines",
         progress=dlt_progress,
     )
