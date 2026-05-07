@@ -159,17 +159,20 @@ def test_ducklake_a_b_a_preserved(ducklake_workspace: Path, cli_runner: CliRunne
     workspace = ducklake_workspace
 
     _write_landing(workspace, [{"ProductId": 1, "Name": "A"}])
-    cli_runner.invoke(app, ["load", "x"])
+    first = cli_runner.invoke(app, ["load", "x"])
+    assert first.exit_code == 0, first.output
 
     landing = workspace / "landing" / "x" / "products"
     for f in landing.glob("*"):
         f.unlink()
     _write_landing(workspace, [{"ProductId": 1, "Name": "B"}])
-    cli_runner.invoke(app, ["load", "x"])
+    second = cli_runner.invoke(app, ["load", "x"])
+    assert second.exit_code == 0, second.output
 
     for f in landing.glob("*"):
         f.unlink()
     _write_landing(workspace, [{"ProductId": 1, "Name": "A"}])
-    cli_runner.invoke(app, ["load", "x"])
+    third = cli_runner.invoke(app, ["load", "x"])
+    assert third.exit_code == 0, third.output
 
     assert _ducklake_count(workspace, "products") == 3
