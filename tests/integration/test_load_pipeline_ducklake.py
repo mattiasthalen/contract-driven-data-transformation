@@ -44,51 +44,13 @@ auth: { type: none }
 
 
 @pytest.fixture()
-def ducklake_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A das workspace configured for DuckLake (local catalog + local storage)."""
-    catalog = tmp_path / "test.ducklake"
-    storage = tmp_path / "ducklake_data"
-    landing = tmp_path / "landing"
-    storage.mkdir()
-    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
-    monkeypatch.chdir(tmp_path)
-
-    # Hand-write das.yaml — the `das init` template targets duckdb. We override.
-    (tmp_path / "das.yaml").write_text(
-        f"""\
-target:
-  destination: ducklake
-  credentials:
-    catalog: {catalog}
-    storage: {storage}
-
-landing:
-  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
-  credentials: {{}}
-
-contracts:
-  root: ./contracts
-
-dataset:
-  prefix: das
-
-defaults:
-  write_disposition: append
-  change_detection: row_hash
-  schema_contract:
-    tables: evolve
-    columns: freeze
-    data_type: freeze
-"""
-    )
-
-    # Source + contract
-    src_dir = tmp_path / "contracts" / "x"
+def ducklake_workspace_with_contract(ducklake_workspace: Path) -> Path:
+    """`ducklake_workspace` plus a source `x` with a single `products` contract."""
+    src_dir = ducklake_workspace / "contracts" / "x"
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(SOURCE_YML)
     (src_dir / "products.odcs.yaml").write_text(CONTRACT)
-
-    return tmp_path
+    return ducklake_workspace
 
 
 def _write_landing(workspace: Path, records: list[dict[str, object]]) -> None:
@@ -128,9 +90,9 @@ def _ducklake_count(workspace: Path, table: str) -> int:
 
 
 def test_ducklake_load_creates_table_with_contract_schema(
-    ducklake_workspace: Path, cli_runner: CliRunner
+    ducklake_workspace_with_contract: Path, cli_runner: CliRunner
 ) -> None:
-    workspace = ducklake_workspace
+    workspace = ducklake_workspace_with_contract
     _write_landing(workspace, [{"ProductId": 1, "Name": "A"}, {"ProductId": 2, "Name": "B"}])
 
     result = cli_runner.invoke(app, ["load", "x"])
@@ -139,10 +101,10 @@ def test_ducklake_load_creates_table_with_contract_schema(
 
 
 def test_ducklake_change_detection_suppresses_duplicate(
-    ducklake_workspace: Path, cli_runner: CliRunner
+    ducklake_workspace_with_contract: Path, cli_runner: CliRunner
 ) -> None:
     """Two cycles with identical landing should append zero rows the second time."""
-    workspace = ducklake_workspace
+    workspace = ducklake_workspace_with_contract
     _write_landing(workspace, [{"ProductId": 1, "Name": "A"}])
 
     first = cli_runner.invoke(app, ["load", "x"])
@@ -154,9 +116,11 @@ def test_ducklake_change_detection_suppresses_duplicate(
     assert _ducklake_count(workspace, "products") == 1
 
 
-def test_ducklake_a_b_a_preserved(ducklake_workspace: Path, cli_runner: CliRunner) -> None:
+def test_ducklake_a_b_a_preserved(
+    ducklake_workspace_with_contract: Path, cli_runner: CliRunner
+) -> None:
     """A → B → A produces three rows; change detection only suppresses no-ops."""
-    workspace = ducklake_workspace
+    workspace = ducklake_workspace_with_contract
 
     _write_landing(workspace, [{"ProductId": 1, "Name": "A"}])
     first = cli_runner.invoke(app, ["load", "x"])
