@@ -43,8 +43,8 @@ def _build_destination(target: TargetConfig) -> Any:
 
     Adding a new destination is one branch here plus a `dlt[<extra>]`
     entry in pyproject.toml. enable_dataset_name_normalization=False is
-    unconditional — it implements ADR-0008's prefix-preservation policy
-    globally, not per-destination.
+    unconditional — it preserves the `das__<source>` dataset prefix
+    literally instead of letting each destination's normalizer rewrite it.
     """
     name = target.destination
     creds = dict(target.credentials)
