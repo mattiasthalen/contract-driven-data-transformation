@@ -22,3 +22,4 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0013 | Load-date semantics: hive partition + derived staging columns | Accepted |
 | 0014 | Per-resource `das.endpoint` for HTTP source resolution | Accepted |
 | 0015 | Extend OpenAPI bootstrap to walk `paths` | Accepted |
+| 0016 | Destination dispatch and pipeline-driven reads | Accepted |

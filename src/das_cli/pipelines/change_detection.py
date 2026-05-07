@@ -1,9 +1,12 @@
-"""Per-PK change-detection filter. See ADR-0004."""
+"""Per-PK change-detection filter. See ADR-0004 (filter), ADR-0016 (read path)."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import dlt
 
 
 class ChangeDetectionFilter:
@@ -27,18 +30,20 @@ class ChangeDetectionFilter:
                 yield row
 
 
-def load_latest_hash_from_duckdb(
+def load_latest_hash(
     *,
-    db_path: str,
+    pipeline: dlt.Pipeline,
     dataset: str,
     table: str,
     primary_key: list[str],
 ) -> dict[tuple[Any, ...], str]:
-    """Query DuckDB for the latest `_row_hash` per primary key.
+    """Latest `_row_hash` per primary key, queried via the destination's SQL client.
 
-    Returns an empty dict if the table doesn't exist yet (first load).
+    Returns an empty dict if the dataset/table doesn't exist yet (first load).
+    Destination-agnostic — works for any dlt destination that exposes
+    `pipeline.sql_client()`. See ADR-0016.
     """
-    import duckdb  # local import keeps this module testable without duckdb in unit context
+    from dlt.destinations.exceptions import DatabaseUndefinedRelation
 
     pk_cols = ", ".join(f'"{c}"' for c in primary_key)
     sql = f"""
@@ -46,16 +51,13 @@ def load_latest_hash_from_duckdb(
     FROM "{dataset}"."{table}"
     QUALIFY ROW_NUMBER() OVER (PARTITION BY {pk_cols} ORDER BY _dlt_load_id DESC) = 1
     """
-    conn = duckdb.connect(db_path, read_only=True)
     try:
-        try:
-            rows = conn.execute(sql).fetchall()
-        except duckdb.CatalogException:
-            return {}
-        out: dict[tuple[Any, ...], str] = {}
-        for row in rows:
-            pk = tuple(row[: len(primary_key)])
-            out[pk] = row[-1]
-        return out
-    finally:
-        conn.close()
+        with pipeline.sql_client() as client:
+            rows = client.execute_sql(sql) or []
+    except DatabaseUndefinedRelation:
+        return {}
+    out: dict[tuple[Any, ...], str] = {}
+    for row in rows:
+        pk = tuple(row[: len(primary_key)])
+        out[pk] = row[-1]
+    return out

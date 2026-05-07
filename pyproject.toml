@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
 dependencies = [
-    "dlt[duckdb,filesystem,parquet]>=1.0",
+    "dlt[duckdb,ducklake,filesystem,parquet]>=1.0",
     "pyyaml>=6.0",
     "jinja2>=3.1",
     "typer>=0.12",
@@ -70,6 +70,7 @@ module = [
     "das_cli.pipelines.extract",
     "das_cli.pipelines.load",
     "das_cli.dlt_glue.source_factory",
+    "tests.conftest",
 ]
 warn_unused_ignores = false
 

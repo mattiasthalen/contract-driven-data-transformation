@@ -1,6 +1,7 @@
-"""P2: read landing files, project per ODCS, append to DuckDB.
+"""P2: read landing files, project per ODCS, append to the warehouse.
 
-See ADR-0004, ADR-0008, ADR-0012, ADR-0013.
+The warehouse is dlt-driven; supported destinations are dispatched in
+`_build_destination`. See ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016.
 """
 
 from __future__ import annotations
@@ -22,9 +23,10 @@ from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
     primary_keys_for,
 )
+from das_cli.models.das_yaml import TargetConfig
 from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
-    load_latest_hash_from_duckdb,
+    load_latest_hash,
 )
 from das_cli.pipelines.row_hash import compute_row_hash
 from das_cli.progress import ProgressHandle
@@ -35,6 +37,37 @@ from das_cli.progress import ProgressHandle
 # evolve is the only safe value given dlt's first-load behavior).
 # `columns` and `data_type` are user-configurable via das.yaml defaults.schema_contract.
 _TABLES_MODE = "evolve"
+
+
+def _build_destination(target: TargetConfig) -> Any:
+    """Construct a dlt destination from cfg.target. See ADR-0016.
+
+    Adding a new destination is one branch here plus a `dlt[<extra>]`
+    entry in pyproject.toml. enable_dataset_name_normalization=False is
+    unconditional — it preserves the `das__<source>` dataset prefix
+    literally instead of letting each destination's normalizer rewrite it.
+    """
+    name = target.destination
+    creds = dict(target.credentials)
+    if name == "duckdb":
+        return dlt.destinations.duckdb(
+            credentials=creds.get("database", "./das.duckdb"),
+            enable_dataset_name_normalization=False,
+        )
+    if name == "ducklake":
+        catalog = creds.get("catalog")
+        if isinstance(catalog, str) and "://" not in catalog:
+            creds = {**creds, "catalog": f"duckdb:///{catalog}"}
+        # dlt's ducklake factory accepts a dict at runtime and converts to
+        # DuckLakeCredentials via dlt's spec machinery; the static type only
+        # advertises DuckLakeCredentials | None.
+        return dlt.destinations.ducklake(
+            credentials=creds,  # type: ignore[arg-type]
+            enable_dataset_name_normalization=False,
+        )
+    raise ValueError(
+        f"Unsupported target.destination: {name!r}. Verified destinations: duckdb, ducklake."
+    )
 
 
 def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[str, Any]:
@@ -111,7 +144,7 @@ def _build_load_resource(
     landing_dir: Path,
     hash_exclude: set[str],
     primary_key: list[str],
-    db_path: str,
+    pipeline: dlt.Pipeline,
     dataset: str,
     schema_contract: dict[str, str],
     progress_handle: ProgressHandle | None = None,
@@ -132,10 +165,10 @@ def _build_load_resource(
         loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
         loaded_on = loaded_at.date()
 
-        # Load latest hashes from destination for this resource.
+        # Load latest hashes from destination for this resource. See ADR-0016.
         if primary_key:
-            latest = load_latest_hash_from_duckdb(
-                db_path=db_path,
+            latest = load_latest_hash(
+                pipeline=pipeline,
                 dataset=dataset,
                 table=table_name,
                 primary_key=primary_key,
@@ -199,17 +232,9 @@ def run_load(
         if not sources:
             raise FileNotFoundError(f"Source '{only_source}' not found")
 
-    db_path = cfg.target.credentials.get("database", "./das.duckdb")
-
     pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name="das_load",
-        destination=dlt.destinations.duckdb(
-            credentials=db_path,
-            # Preserve `<prefix>__<source>` literally. dlt 1.x normalizes "das__x" → "das_x" by
-            # default; we want the explicit double-underscore to reflect ADR-0008's prefix
-            # convention.
-            enable_dataset_name_normalization=False,
-        ),
+        destination=_build_destination(cfg.target),
         pipelines_dir=".dlt/pipelines",
         progress=dlt_progress,
     )
@@ -250,7 +275,7 @@ def run_load(
                 landing_dir=landing_root / src.name / c.resource_name,
                 hash_exclude=hash_exclude,
                 primary_key=primary_keys_for(c.contract),
-                db_path=db_path,
+                pipeline=pipeline,
                 dataset=dataset,
                 schema_contract=schema_contract,
                 progress_handle=progress_handle,
