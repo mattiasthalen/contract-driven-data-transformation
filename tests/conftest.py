@@ -69,6 +69,42 @@ defaults:
     yield tmp_path
 
 
+@pytest.fixture()
+def delta_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A das workspace targeting a local Delta destination. Same shape as `workspace`."""
+    bucket_url = tmp_path / "das_delta"
+    landing = tmp_path / "landing"
+    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: delta
+  credentials:
+    bucket_url: {bucket_url}
+
+landing:
+  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
+  credentials: {{}}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    yield tmp_path
+
+
 def ducklake_reader_pipeline(
     workspace: Path,
     *,
@@ -89,6 +125,31 @@ def ducklake_reader_pipeline(
                 "catalog": f"duckdb:///{workspace / 'test.ducklake'}",
                 "storage": str(workspace / "ducklake_data"),
             },
+            enable_dataset_name_normalization=False,
+        ),
+        pipelines_dir=str(workspace / ".dlt" / pipeline_name),
+    )
+
+
+def delta_reader_pipeline(
+    workspace: Path,
+    *,
+    pipeline_name: str = "das_load_read",
+) -> dlt.Pipeline:
+    """A reader dlt pipeline pointed at the workspace's Delta tables.
+
+    Used by integration and e2e tests to query loaded data via `sql_client()`,
+    which on filesystem destinations is a DuckDB-backed in-memory client that
+    reads Delta tables via `delta_scan`. The reader does not need
+    `table_format`; dlt's filesystem destination discovers the format from the
+    schema metadata file written at load time. See ADR-0017.
+    """
+    import dlt
+
+    return dlt.pipeline(
+        pipeline_name=pipeline_name,
+        destination=dlt.destinations.filesystem(
+            bucket_url=str(workspace / "das_delta"),
             enable_dataset_name_normalization=False,
         ),
         pipelines_dir=str(workspace / ".dlt" / pipeline_name),
