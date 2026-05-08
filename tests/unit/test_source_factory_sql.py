@@ -50,9 +50,7 @@ def _make_sql_contract(
                 physicalName=table or resource,
                 physicalType="table",
                 properties=[
-                    OdcsProperty(
-                        name="id", logicalType="integer", primaryKey=True, required=True
-                    ),
+                    OdcsProperty(name="id", logicalType="integer", primaryKey=True, required=True),
                 ],
             )
         ],
