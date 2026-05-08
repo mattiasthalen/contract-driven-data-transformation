@@ -16,7 +16,7 @@ def _capture_sql(executed: list[str]) -> Any:
             executed.append(sql)
             return []
 
-        def __enter__(self) -> "_Client":
+        def __enter__(self) -> _Client:
             return self
 
         def __exit__(self, *_: object) -> None:
