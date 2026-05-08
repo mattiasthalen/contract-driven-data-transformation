@@ -1,4 +1,4 @@
-"""Integration: `das contract bootstrap` against a real SQLite DB. See ADR-0017."""
+"""Integration: `das contract bootstrap` against a real SQLite DB. See ADR-0018."""
 
 from __future__ import annotations
 

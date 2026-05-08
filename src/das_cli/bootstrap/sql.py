@@ -1,6 +1,6 @@
 """Reflect a SQL source via SQLAlchemy and emit ODCS contracts.
 
-See ADR-0017: SQL source via SQLAlchemy reflection.
+See ADR-0018: SQL source via SQLAlchemy reflection.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ _CURSOR_HINTS: tuple[str, ...] = (
 def _logical_for(col: Column[Any]) -> tuple[str, str | None]:
     """Map a SQLAlchemy generic Column type to (logicalType, physicalType).
 
-    Falls back to ('string', None) for unknown types. See ADR-0017.
+    Falls back to ('string', None) for unknown types. See ADR-0018.
     """
     sa_type = col.type
     if isinstance(sa_type, BigInteger):

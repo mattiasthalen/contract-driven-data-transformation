@@ -4,7 +4,7 @@
 
 **Goal:** Add a generic `sql` source family driven by `dlt.sources.sql_database` (SQLAlchemy under the hood). Verify end-to-end against Oracle Free and SQL Server 2022 in testcontainers. Closes #31 and #32.
 
-**Architecture:** New `bootstrap/sql.py` does live SQLAlchemy reflection → ODCS contracts. New `_build_sql_resources` branch in `dlt_glue/source_factory.py` builds one dlt resource per contract via `sql_table`. P2 is unchanged (it reads JSONL blobs and dispatches per ADR-0016). One ADR-0017 captures the dispatch pattern, the SQLAlchemy choice, the URL-as-endpoint convention, and the MSSQL driver decision (`pyodbc` + ODBC Driver 18).
+**Architecture:** New `bootstrap/sql.py` does live SQLAlchemy reflection → ODCS contracts. New `_build_sql_resources` branch in `dlt_glue/source_factory.py` builds one dlt resource per contract via `sql_table`. P2 is unchanged (it reads JSONL blobs and dispatches per ADR-0016). One ADR-0018 captures the dispatch pattern, the SQLAlchemy choice, the URL-as-endpoint convention, and the MSSQL driver decision (`pyodbc` + ODBC Driver 18).
 
 **Tech Stack:** Python 3.12, dlt 1.26 (with `sql_database` extra), SQLAlchemy 2.x, `oracledb` (thin mode, pure-Python), `pyodbc` + `msodbcsql18`, testcontainers-python, pytest, uv, ruff, mypy strict.
 
@@ -152,7 +152,7 @@ class SpecConfig(BaseModel):
     kind: SpecKind
     metadata_url: str | None = None
     swagger_url: str | None = None
-    # SQL-only fields. See ADR-0017.
+    # SQL-only fields. See ADR-0018.
     schemas: list[str] | None = None
     tables: list[str] | None = None
     include_views: bool = False
@@ -225,7 +225,7 @@ git add src/das_cli/models/source_yml.py tests/unit/test_source_yml_model.py
 git commit -m "$(cat <<'EOF'
 feat(models): accept spec.kind=sql with schemas/tables/include_views
 
-Extends SpecConfig per ADR-0017. SQL-specific fields are mutually
+Extends SpecConfig per ADR-0018. SQL-specific fields are mutually
 exclusive with metadata_url/swagger_url; validator enforces both
 directions.
 
@@ -286,7 +286,7 @@ If the import fails, stop and update this plan with the actual import path used 
 Create `tests/unit/test_bootstrap_sql.py`:
 
 ```python
-"""Unit tests for SQL bootstrap. See ADR-0017."""
+"""Unit tests for SQL bootstrap. See ADR-0018."""
 
 from __future__ import annotations
 
@@ -528,7 +528,7 @@ Create `src/das_cli/bootstrap/sql.py`:
 ```python
 """Reflect a SQL source via SQLAlchemy and emit ODCS contracts.
 
-See ADR-0017: SQL source via SQLAlchemy reflection.
+See ADR-0018: SQL source via SQLAlchemy reflection.
 """
 
 from __future__ import annotations
@@ -565,7 +565,7 @@ _CURSOR_HINTS: tuple[str, ...] = (
 def _logical_for(col: Column[object]) -> tuple[str, str | None]:
     """Map a SQLAlchemy generic Column type to (logicalType, physicalType).
 
-    Falls back to ('string', None) for unknown types. See ADR-0017.
+    Falls back to ('string', None) for unknown types. See ADR-0018.
     """
     from sqlalchemy import (
         BigInteger,
@@ -745,7 +745,7 @@ feat(bootstrap): reflect SQL sources via SQLAlchemy into ODCS contracts
 New bootstrap/sql.py walks SQLAlchemy MetaData reflection and emits one
 ODCS contract per table. Type mapping covers SQLAlchemy generic types;
 unknowns fall back to logicalType=string. Cursor heuristic mirrors
-bootstrap/odata.py. See ADR-0017.
+bootstrap/odata.py. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -767,7 +767,7 @@ Hook the new module into the CLI command that already dispatches `odata`/`openap
 Create `tests/integration/test_bootstrap_sql.py`:
 
 ```python
-"""Integration: `das contract bootstrap` against a real SQLite DB. See ADR-0017."""
+"""Integration: `das contract bootstrap` against a real SQLite DB. See ADR-0018."""
 
 from __future__ import annotations
 
@@ -904,7 +904,7 @@ Replace the `else` branch with an `elif` for SQL plus the existing fallback:
             source_endpoint=scfg.endpoint,
         )
     elif scfg.spec.kind == "sql":
-        # See ADR-0017.
+        # See ADR-0018.
         from das_cli.bootstrap.sql import bootstrap_sql_contracts
 
         loaded = bootstrap_sql_contracts(scfg, source_name=source)
@@ -939,7 +939,7 @@ git commit -m "$(cat <<'EOF'
 feat(cli): dispatch contract bootstrap for spec.kind=sql
 
 Adds a third branch to contract_bootstrap that delegates to
-bootstrap_sql_contracts when scfg.spec.kind == 'sql'. See ADR-0017.
+bootstrap_sql_contracts when scfg.spec.kind == 'sql'. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -962,7 +962,7 @@ Wire `dlt.sources.sql_database.sql_table` into the extract pipeline. Engine life
 Create `tests/unit/test_source_factory_sql.py`:
 
 ```python
-"""Unit tests for SQL source factory dispatch. See ADR-0017."""
+"""Unit tests for SQL source factory dispatch. See ADR-0018."""
 
 from __future__ import annotations
 
@@ -1080,7 +1080,7 @@ def _build_sql_resources(
     limit: int | None = None,
     progress_handle: ProgressHandle | None = None,
 ) -> list[Any]:
-    """Build dlt resources for a SQL source. See ADR-0017."""
+    """Build dlt resources for a SQL source. See ADR-0018."""
     from dlt.sources.sql_database import sql_table  # type: ignore[attr-defined]
     from sqlalchemy import create_engine
 
@@ -1180,7 +1180,7 @@ def build_extract_resources(
             progress_handle=progress_handle,
         )
     if scfg.type == "sql":
-        # See ADR-0017.
+        # See ADR-0018.
         return _build_sql_resources(
             scfg,
             contracts,
@@ -1218,7 +1218,7 @@ def _build_sql_resources(
     limit: int | None = None,
     progress_handle: ProgressHandle | None = None,
 ) -> list[Any]:
-    """Build dlt resources for a SQL source. See ADR-0017.
+    """Build dlt resources for a SQL source. See ADR-0018.
 
     The returned list carries the SQLAlchemy engine on `_das_sql_engine`
     so the caller (run_extract) can dispose it after the pipeline run.
@@ -1282,7 +1282,7 @@ Then in `src/das_cli/pipelines/extract.py`, wrap the existing pipeline.run call 
     try:
         pipeline.run(resources, loader_file_format="jsonl")
     finally:
-        # See ADR-0017: SQL sources stash a SQLAlchemy engine on the resource list
+        # See ADR-0018: SQL sources stash a SQLAlchemy engine on the resource list
         # so we can dispose it after the run. HTTP sources don't need this.
         engine = getattr(resources, "_das_sql_engine", None)
         if engine is not None:
@@ -1320,7 +1320,7 @@ feat(extract): build dlt resources for SQL sources via sql_database
 Adds _build_sql_resources alongside the HTTP path in source_factory.py.
 One sql_table per contract, optional dlt incremental when das.cursor is
 set, JSONL blob discipline preserved per ADR-0003. run_extract disposes
-the SQLAlchemy engine after the pipeline run. See ADR-0017.
+the SQLAlchemy engine after the pipeline run. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -1341,7 +1341,7 @@ Verify that `das extract` against a SQLite source writes JSONL blobs, applies th
 Create `tests/integration/test_extract_pipeline_sql.py`:
 
 ```python
-"""Integration: `das extract` against a real SQLite source. See ADR-0017."""
+"""Integration: `das extract` against a real SQLite source. See ADR-0018."""
 
 from __future__ import annotations
 
@@ -1532,7 +1532,7 @@ git commit -m "$(cat <<'EOF'
 test(integration): full SQL extract round-trip with cursor + --full
 
 SQLite-driven coverage: blob shape, incremental picks up only new rows,
---full replays everything. See ADR-0017.
+--full replays everything. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -1644,7 +1644,7 @@ def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) 
     prefix = _source_env_prefix(name)
 
     if source_type == "sql":
-        # See ADR-0017: SQL credentials live in the URL via env_var(); auth block is no-op.
+        # See ADR-0018: SQL credentials live in the URL via env_var(); auth block is no-op.
         templated = _inject_env_var_userinfo(url, prefix)
         return (
             f"type: sql\n"
@@ -1782,7 +1782,7 @@ feat(cli): templated env_var credentials for sql sources in source add
 `das source add --type sql --url <DSN>` now rejects userinfo in --url,
 auto-templates {{ env_var('PREFIX__USERNAME/PASSWORD') }} into the
 endpoint, generates a basic-auth-shaped .env block, and rejects --auth.
-See ADR-0017.
+See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -1859,7 +1859,7 @@ In `src/das_cli/doctor.py`, locate the `for src in discover_sources(...)` loop. 
             continue
 
         if scfg.type == "sql":
-            # See ADR-0017: lightweight URL + driver-importability check.
+            # See ADR-0018: lightweight URL + driver-importability check.
             from sqlalchemy.engine.url import make_url
 
             try:
@@ -1927,7 +1927,7 @@ feat(doctor): sanity-check sql source endpoint URL + driver import
 
 URL must parse via sqlalchemy.engine.url.make_url; driver wheel must be
 importable via url.get_dialect().dbapi(). Lightweight — no connection
-attempt. See ADR-0017.
+attempt. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -1976,7 +1976,7 @@ Expected: succeeds. If `testcontainers[oracle,mssql]` rejects either extra (the 
 Create `tests/e2e/fixtures/sql_seed_oracle.sql`:
 
 ```sql
--- Seed schema for the Oracle e2e test. See ADR-0017.
+-- Seed schema for the Oracle e2e test. See ADR-0018.
 -- Owner is the connection user (gvenzl image's APPUSER).
 
 CREATE TABLE customers (
@@ -2021,7 +2021,7 @@ COMMIT;
 Create `tests/e2e/test_oracle.py`:
 
 ```python
-"""E2E: das against an Oracle Free container. See ADR-0017.
+"""E2E: das against an Oracle Free container. See ADR-0018.
 
 Opt-in via `pytest -m e2e`. Requires Docker.
 """
@@ -2207,7 +2207,7 @@ test(e2e): verify SQL source against Oracle Free in testcontainers
 
 Two tests: full bootstrap → extract → load round-trip with BLOB
 base64 round-trip; cursor-driven incremental on a second run picks
-up only new rows. Behind @pytest.mark.e2e. See ADR-0017.
+up only new rows. Behind @pytest.mark.e2e. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -2254,7 +2254,7 @@ In `.github/workflows/ci.yml`, replace the `e2e` job (lines 34-44) with:
 Create `tests/e2e/fixtures/sql_seed_sqlserver.sql`:
 
 ```sql
--- Seed schema for the SQL Server e2e test. See ADR-0017.
+-- Seed schema for the SQL Server e2e test. See ADR-0018.
 -- Runs against the dbo schema in the default database (master).
 
 CREATE TABLE customers (
@@ -2295,7 +2295,7 @@ INSERT INTO attachments (attachment_id, payload) VALUES (1, CONVERT(VARBINARY(MA
 Create `tests/e2e/test_sqlserver.py`:
 
 ```python
-"""E2E: das against a SQL Server 2022 container. See ADR-0017.
+"""E2E: das against a SQL Server 2022 container. See ADR-0018.
 
 Opt-in via `pytest -m e2e`. Requires Docker + msodbcsql18.
 """
@@ -2432,7 +2432,7 @@ test(e2e): verify SQL source against SQL Server 2022 + pyodbc
 
 Same shape as the Oracle e2e: bootstrap → extract → load with BLOB
 round-trip. CI's e2e job installs Microsoft ODBC Driver 18 +
-unixodbc-dev. See ADR-0017.
+unixodbc-dev. See ADR-0018.
 
 https://claude.ai/code/session_01ERzWp1HTdXLik89ZRfw2w4
 EOF
@@ -2441,18 +2441,18 @@ EOF
 
 ---
 
-## Task 10: ADR-0017 + README + ADR index
+## Task 10: ADR-0018 + README + ADR index
 
 The doc work that hardens the decisions and lists the new verified rows.
 
 **Files:**
-- Create: `docs/adrs/0017-sql-source-via-sqlalchemy.md`
+- Create: `docs/adrs/0018-sql-source-via-sqlalchemy.md`
 - Modify: `docs/adrs/README.md`
 - Modify: `README.md`
 
-- [ ] **Step 1: Write ADR-0017**
+- [ ] **Step 1: Write ADR-0018**
 
-Create `docs/adrs/0017-sql-source-via-sqlalchemy.md`:
+Create `docs/adrs/0018-sql-source-via-sqlalchemy.md`:
 
 ```markdown
 # 0017. SQL source via SQLAlchemy reflection
@@ -2576,8 +2576,8 @@ In `README.md`, locate the Verified matrix (around lines 88-95). Replace it with
 | OpenAPI / REST      | DuckDB      | Per-resource `das.endpoint` (ADR-0014, 0015)   |
 | OData v2 / v4       | DuckLake    | Local DuckDB-file catalog (ADR-0016)           |
 | OpenAPI / REST      | DuckLake    | Local DuckDB-file catalog (ADR-0016)           |
-| Oracle (oracledb)   | DuckDB      | SQLAlchemy reflection (ADR-0017)               |
-| SQL Server (pyodbc) | DuckDB      | SQLAlchemy reflection (ADR-0017); ODBC 18      |
+| Oracle (oracledb)   | DuckDB      | SQLAlchemy reflection (ADR-0018)               |
+| SQL Server (pyodbc) | DuckDB      | SQLAlchemy reflection (ADR-0018); ODBC 18      |
 ```
 
 - [ ] **Step 4: Add a SQL example block to the Quickstart**
@@ -2630,7 +2630,7 @@ uv run pytest -q                               # unit + integration must pass
 uv run pytest -m e2e tests/e2e/test_oracle.py tests/e2e/test_sqlserver.py -v  # e2e
 uv run pre-commit run --all-files              # lint + mypy strict
 grep -E "Oracle|SQL Server" README.md          # matrix rows present
-ls docs/adrs/0017-sql-source-via-sqlalchemy.md # ADR file exists
+ls docs/adrs/0018-sql-source-via-sqlalchemy.md # ADR file exists
 grep "0017" docs/adrs/README.md                # ADR index row present
 ```
 
@@ -2639,11 +2639,11 @@ Expected: every command exits 0 / produces the expected match.
 - [ ] **Step 8: Commit + push**
 
 ```bash
-git add docs/adrs/0017-sql-source-via-sqlalchemy.md docs/adrs/README.md README.md
+git add docs/adrs/0018-sql-source-via-sqlalchemy.md docs/adrs/README.md README.md
 git commit -m "$(cat <<'EOF'
-docs(adrs): file ADR-0017 SQL source via SQLAlchemy; update README matrix
+docs(adrs): file ADR-0018 SQL source via SQLAlchemy; update README matrix
 
-Adds ADR-0017 covering source dispatch, SQLAlchemy reflection, URL-as-
+Adds ADR-0018 covering source dispatch, SQLAlchemy reflection, URL-as-
 endpoint, and the mssql+pyodbc decision. README "Verified" matrix gains
 Oracle and SQL Server rows against DuckDB. Quickstart documents the
 SQL source flow.
@@ -2670,7 +2670,7 @@ After Task 10 commits, the branch must satisfy every "Done criteria" item from
 - [x] New integration tests green: `test_extract_pipeline_sql.py`, `test_bootstrap_sql.py`. — Tasks 3, 5.
 - [x] E2E tests green under `pytest -m e2e`: `test_oracle.py`, `test_sqlserver.py`. — Tasks 8, 9.
 - [x] README "Verified" matrix lists Oracle and SQL Server against DuckDB. — Task 10.
-- [x] `docs/adrs/0017-sql-source-via-sqlalchemy.md` committed; ADR index row added. — Task 10.
+- [x] `docs/adrs/0018-sql-source-via-sqlalchemy.md` committed; ADR index row added. — Task 10.
 - [x] Pre-commit (ruff, mypy strict) clean. — Each task ends with a pre-commit pass.
 - [x] Backwards compatibility: existing OData/OpenAPI workspaces, contracts,
       and `_source.yml` files unchanged. — `SpecConfig` validator preserves

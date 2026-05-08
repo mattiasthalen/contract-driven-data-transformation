@@ -1,4 +1,4 @@
-"""Unit tests for SQL bootstrap. See ADR-0017."""
+"""Unit tests for SQL bootstrap. See ADR-0018."""
 
 from __future__ import annotations
 

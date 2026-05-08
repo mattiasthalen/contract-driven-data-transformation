@@ -473,7 +473,7 @@ Each step is a separately-green commit.
    testcontainers + mcr.microsoft.com/mssql/server:2022-latest seed.
    `pyodbc` test dep. CI workflow add:
    `apt-get install -y msodbcsql18 unixodbc-dev` gated to the e2e job.
-8. **ADR + README + index.** ADR-0017, ADR index row, README "Verified"
+8. **ADR + README + index.** ADR-0018, ADR index row, README "Verified"
    matrix and quickstart example.
 
 ## Risk surface
@@ -505,7 +505,7 @@ Each step is a separately-green commit.
 
 ## ADR
 
-One new ADR: **`docs/adrs/0017-sql-source-via-sqlalchemy.md`**.
+One new ADR: **`docs/adrs/0018-sql-source-via-sqlalchemy.md`**.
 
 - **Decision A:** source dispatch lives as a small `_build_sql_resources`
   branch in `dlt_glue/source_factory.py`, alongside the existing HTTP
@@ -543,8 +543,8 @@ One new ADR: **`docs/adrs/0017-sql-source-via-sqlalchemy.md`**.
   SQL sources is filed as a follow-up per Non-goals.
 - `README.md` Quickstart — append a small `--type sql` example block
   under the existing OData example.
-- `docs/adrs/README.md` — append the ADR-0017 row.
-- Inline `# See ADR-0017` comments on `_build_sql_resources` and
+- `docs/adrs/README.md` — append the ADR-0018 row.
+- Inline `# See ADR-0018` comments on `_build_sql_resources` and
   `bootstrap_sql_contracts`, per the CLAUDE.md pointer-to-ADR
   convention.
 
@@ -557,7 +557,7 @@ One new ADR: **`docs/adrs/0017-sql-source-via-sqlalchemy.md`**.
   `test_bootstrap_sql.py`; e2e `test_oracle.py`, `test_sqlserver.py`
   under `pytest -m e2e`.
 - README "Verified" matrix lists Oracle and SQL Server against DuckDB.
-- `docs/adrs/0017-sql-source-via-sqlalchemy.md` committed; ADR index
+- `docs/adrs/0018-sql-source-via-sqlalchemy.md` committed; ADR index
   row added.
 - Pre-commit (ruff, mypy strict) clean.
 - Backwards compatibility verified: existing OData/OpenAPI workspaces,

@@ -16,7 +16,7 @@ class SpecConfig(BaseModel):
     kind: SpecKind
     metadata_url: str | None = None
     swagger_url: str | None = None
-    # SQL-only fields. See ADR-0017.
+    # SQL-only fields. See ADR-0018.
     schemas: list[str] | None = None
     tables: list[str] | None = None
     include_views: bool = False
