@@ -17,8 +17,10 @@ In dlt 1.x, Delta is not its own destination — it is a `table_format` on
 beyond ADR-0016:
 
 - A new dispatch branch that aliases `target.destination: delta` to a `filesystem`
-  destination with `default_table_format="delta"`, so users see "delta" in `das.yaml`
-  and `_build_load_resource` stays destination-agnostic.
+  destination, with `table_format="delta"` plumbed through `_build_load_resource`
+  per-resource (dlt 1.26 has no destination-level `default_table_format` kwarg).
+  Users see "delta" in `das.yaml`; `_build_load_resource` takes a single optional
+  `table_format` kwarg and stays destination-agnostic.
 - The change-detection read path now relies on dlt's filesystem `sql_client()`, which
   is a DuckDB-backed in-memory client that reads Delta tables via `delta_scan`. This
   is structurally different from DuckDB/DuckLake's native SQL clients; ADR-0016's
@@ -33,7 +35,8 @@ verifiable slice (local filesystem only).
 - Add Delta to the verified destinations matrix, with end-to-end test coverage
   mirroring the existing AdventureWorks and Northwind tests for DuckDB and DuckLake.
 - Extend `_build_destination` with a `delta` branch that maps to
-  `dlt.destinations.filesystem(bucket_url=..., default_table_format="delta", ...)`.
+  `dlt.destinations.filesystem(bucket_url=..., enable_dataset_name_normalization=False)`,
+  with `table_format="delta"` propagated per-resource via `_build_load_resource`.
 - Verify that `load_latest_hash` (ADR-0016) round-trips through filesystem's
   DuckDB-backed `sql_client()` against Delta tables.
 - File ADR-0017 documenting the filesystem-alias decision and the extended
@@ -166,12 +169,12 @@ the DuckLake test set.
 **Unit — extend `tests/unit/test_destination_dispatch.py`:**
 
 - `_build_destination` returns a filesystem destination for `destination: delta`
-  (`destination_type == "filesystem"`).
-- `default_table_format == "delta"` is forwarded into `config_params`.
+  (`destination_type == "dlt.destinations.filesystem"`).
 - `bucket_url` is forwarded verbatim (no auto-prefix).
 - Default `bucket_url` (`./das_delta`) is used when the key is omitted.
 - `enable_dataset_name_normalization=False` is set.
-- The unknown-destination error message lists the three verified destinations.
+- The unknown-destination error message includes `delta` (matched via a
+  `Unsupported target.destination.*delta` regex, not a brittle full enumeration).
 
 **Integration — `tests/integration/test_load_pipeline_delta.py`:**
 
@@ -186,9 +189,12 @@ Three tests mirroring `test_load_pipeline_ducklake.py`:
 - `test_delta_a_b_a_preserved` — A → B → A produces three rows; change detection
   only suppresses no-ops.
 
-Reads happen through a fresh `dlt.pipeline(...)` configured for the same
-`bucket_url` + `default_table_format="delta"`, with a distinct `pipeline_name`
-and `pipelines_dir` so the reader doesn't collide with writer state.
+Reads happen through a `dlt.pipeline(...)` configured to **share the writer's
+`pipeline_name` and `pipelines_dir`** (see ADR-0017 Decision C). dlt's filesystem
+`sql_client()` discovers tables from the pipeline's stored schema state, not
+from filesystem metadata, so a separate reader pipeline would see no tables.
+The reader is read-only — only `sql_client()` is used — so no writer-state
+collision occurs.
 
 **E2E — `tests/e2e/test_adventureworks_delta.py`, `tests/e2e/test_northwind_delta.py`:**
 
