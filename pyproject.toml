@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { file = "LICENSE" }
 dependencies = [
-    "dlt[duckdb,ducklake,filesystem,parquet]>=1.0",
+    "dlt[deltalake,duckdb,ducklake,filesystem,parquet]>=1.0",
     "pyyaml>=6.0",
     "jinja2>=3.1",
     "typer>=0.12",

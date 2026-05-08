@@ -65,8 +65,16 @@ def _build_destination(target: TargetConfig) -> Any:
             credentials=creds,  # type: ignore[arg-type]
             enable_dataset_name_normalization=False,
         )
+    if name == "delta":
+        # See ADR-0017: delta is an alias for filesystem; table_format is per-resource.
+        bucket_url = creds.get("bucket_url", "./das_delta")
+        return dlt.destinations.filesystem(
+            bucket_url=bucket_url,
+            enable_dataset_name_normalization=False,
+        )
     raise ValueError(
-        f"Unsupported target.destination: {name!r}. Verified destinations: duckdb, ducklake."
+        f"Unsupported target.destination: {name!r}. "
+        f"Verified destinations: duckdb, ducklake, delta."
     )
 
 
@@ -147,18 +155,24 @@ def _build_load_resource(
     pipeline: dlt.Pipeline,
     dataset: str,
     schema_contract: dict[str, str],
+    table_format: str | None = None,
     progress_handle: ProgressHandle | None = None,
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
 
-    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
-        name=table_name,
-        write_disposition="append",
-        primary_key=primary_key or None,
-        columns=cols,
-        schema_contract=schema_contract,
-    )
+    # See ADR-0017: table_format is set per-resource (dlt has no destination-level pin).
+    resource_kwargs: dict[str, Any] = {
+        "name": table_name,
+        "write_disposition": "append",
+        "primary_key": primary_key or None,
+        "columns": cols,
+        "schema_contract": schema_contract,
+    }
+    if table_format is not None:
+        resource_kwargs["table_format"] = table_format
+
+    @dlt.resource(**resource_kwargs)  # type: ignore[misc,call-overload,untyped-decorator]
     def _gen() -> Iterator[dict[str, Any]]:
         # See ADR-0013: per-load load-time stamp from dlt's load package.
         pkg = dlt.current.load_package_state()
@@ -256,6 +270,9 @@ def run_load(
     else:
         landing_root = Path(bucket_url)
 
+    # See ADR-0017: per-destination table format. Currently only delta sets a value.
+    table_format: str | None = "delta" if cfg.target.destination == "delta" else None
+
     resources: list[Any] = []
     dataset_per_resource: list[tuple[Any, str]] = []
     for src in sources:
@@ -278,6 +295,7 @@ def run_load(
                 pipeline=pipeline,
                 dataset=dataset,
                 schema_contract=schema_contract,
+                table_format=table_format,
                 progress_handle=progress_handle,
             )
             resources.append(res)

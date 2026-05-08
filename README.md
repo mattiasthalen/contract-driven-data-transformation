@@ -10,7 +10,8 @@ Contract-driven ingestion for the raw→staging boundary, built on [dlt](https:/
 ## What it is
 
 das-cli lands raw source data into a compressed JSONL landing zone, then
-promotes it into a contract-enforced warehouse (DuckDB or DuckLake). ODCS v3
+promotes it into a contract-enforced warehouse (DuckDB, DuckLake, or Delta).
+ODCS v3
 contracts are the single source of truth for schema, types, and keys —
 schemas are *frozen and projected*, not inferred at load time.
 
@@ -93,6 +94,8 @@ what "verified" means here.
 | OpenAPI / REST | DuckDB      | Per-resource `das.endpoint` (ADR-0014, 0015)  |
 | OData v2 / v4  | DuckLake    | Local DuckDB-file catalog (ADR-0016)          |
 | OpenAPI / REST | DuckLake    | Local DuckDB-file catalog (ADR-0016)          |
+| OData v2 / v4  | Delta       | Local Delta tables on filesystem (ADR-0017)   |
+| OpenAPI / REST | Delta       | Local Delta tables on filesystem (ADR-0017)   |
 
 ### Want a combination verified?
 

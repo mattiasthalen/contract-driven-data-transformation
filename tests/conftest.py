@@ -69,6 +69,42 @@ defaults:
     yield tmp_path
 
 
+@pytest.fixture()
+def delta_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A das workspace targeting a local Delta destination. Same shape as `workspace`."""
+    bucket_url = tmp_path / "das_delta"
+    landing = tmp_path / "landing"
+    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: delta
+  credentials:
+    bucket_url: {bucket_url}
+
+landing:
+  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
+  credentials: {{}}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    yield tmp_path
+
+
 def ducklake_reader_pipeline(
     workspace: Path,
     *,
@@ -92,6 +128,28 @@ def ducklake_reader_pipeline(
             enable_dataset_name_normalization=False,
         ),
         pipelines_dir=str(workspace / ".dlt" / pipeline_name),
+    )
+
+
+def delta_reader_pipeline(workspace: Path) -> dlt.Pipeline:
+    """A reader dlt pipeline pointed at the workspace's Delta tables.
+
+    Unlike DuckLake (where the catalog drives table discovery), dlt's
+    filesystem `sql_client()` discovers tables from the pipeline's stored
+    schema state. The reader therefore must share `pipeline_name` and
+    `pipelines_dir` with the writer (`das_load` / `.dlt/pipelines`, see
+    `pipelines/load.py:run_load`). It is read-only — only `sql_client()`
+    is used — so no writer-state collision occurs. See ADR-0017.
+    """
+    import dlt
+
+    return dlt.pipeline(
+        pipeline_name="das_load",
+        destination=dlt.destinations.filesystem(
+            bucket_url=str(workspace / "das_delta"),
+            enable_dataset_name_normalization=False,
+        ),
+        pipelines_dir=str(workspace / ".dlt" / "pipelines"),
     )
 
 
