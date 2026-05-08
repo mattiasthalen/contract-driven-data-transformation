@@ -33,7 +33,7 @@ jobs:
 
   e2e:
     if: github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'e2e')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
@@ -44,12 +44,15 @@ jobs:
       - name: Install Microsoft ODBC Driver 18
         run: |
           set -euxo pipefail
+          cat /etc/os-release
           . /etc/os-release
+          echo "OS=${ID} VERSION=${VERSION_ID}"
           sudo install -d /etc/apt/keyrings
-          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
-            | sudo gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg
-          curl -fsSL "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/prod.list" \
-            | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o /tmp/ms.asc
+          sudo gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg /tmp/ms.asc
+          curl -fsSL "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/prod.list" -o /tmp/prod.list
+          sudo cp /tmp/prod.list /etc/apt/sources.list.d/mssql-release.list
+          cat /etc/apt/sources.list.d/mssql-release.list
           sudo apt-get update
           sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
       - run: uv run pytest -m e2e
