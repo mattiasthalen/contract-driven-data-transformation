@@ -25,3 +25,4 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0016 | Destination dispatch and pipeline-driven reads | Accepted |
 | 0017 | Delta destination via filesystem alias | Accepted |
 | 0018 | SQL source via SQLAlchemy reflection | Accepted |
+| 0019 | Portable change-detection SQL via subquery `ROW_NUMBER()` | Accepted |
