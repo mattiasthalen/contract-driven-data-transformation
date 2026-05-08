@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -205,8 +206,8 @@ def test_tables_filter_narrows_reflection(tmp_path: Path) -> None:
     assert [c.resource_name for c in contracts] == ["customers"]
 
 
-def test_unknown_type_falls_back_to_string(tmp_path: Path) -> None:
-    """A Boolean column lands as logicalType=boolean; unknown types fall back."""
+def test_boolean_and_text_mapping_through_reflection(tmp_path: Path) -> None:
+    """Boolean → boolean; Text → string. Reflection round-trip via SQLite."""
     db = tmp_path / "test.sqlite"
     engine = create_engine(f"sqlite:///{db}")
     md = MetaData()
@@ -225,3 +226,31 @@ def test_unknown_type_falls_back_to_string(tmp_path: Path) -> None:
     note = next(p for p in flags.contract.primary_schema.properties if p.name == "note")
     assert is_active.logicalType == "boolean"
     assert note.logicalType == "string"
+
+
+def test_logical_for_falls_back_to_string_for_unmapped_type() -> None:
+    """The final return path of _logical_for catches unmapped SQLAlchemy types."""
+    from sqlalchemy import Column, Interval
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    # Interval is a generic SQLAlchemy type that none of the explicit branches
+    # in _logical_for handle (it's not Integer, Numeric, Boolean, String, Date,
+    # Time, DateTime, TIMESTAMP, LargeBinary, or BLOB). It should fall through
+    # to the final `return ("string", None)`.
+    col: Column[Any] = Column("duration", Interval())
+    logical, physical = _logical_for(col)
+    assert logical == "string"
+    assert physical is None
+
+
+def test_logical_for_falls_back_to_string_for_pickle_type() -> None:
+    """Second fallback exemplar — PickleType also lands as string."""
+    from sqlalchemy import Column, PickleType
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("payload", PickleType())
+    logical, physical = _logical_for(col)
+    assert logical == "string"
+    assert physical is None
