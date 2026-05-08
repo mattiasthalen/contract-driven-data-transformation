@@ -47,6 +47,14 @@ reads Delta tables via `delta_scan`. This extends ADR-0016's contract surface
 to filesystem-style sql_clients — the implementation is verified to satisfy the
 same `DatabaseUndefinedRelation` exception contract for the missing-table path.
 
+Unlike DuckLake (where the catalog is the source of truth for table discovery),
+dlt's filesystem `sql_client()` discovers tables from the **pipeline's stored
+schema state**, not from filesystem metadata. Change detection works because it
+reads from the writer's own pipeline. Cross-pipeline reads (e.g., test helpers
+querying a writer's output) must share the writer's `pipeline_name` and
+`pipelines_dir` — a different pipeline pointed at the same `bucket_url` sees no
+tables.
+
 ## Alternatives considered
 
 - **`destination: filesystem` + `table_format: delta`.** Rejected: exposes a

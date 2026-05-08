@@ -121,11 +121,14 @@ tables via `delta_scan`. The latest-hash query is read-only and the
 `DROP/CREATE` semantics that change detection avoids are not triggered.
 
 The `DatabaseUndefinedRelation` exception path (caught for the empty-destination
-first-load case) is the one ADR-0016 contract surface that may surface
-differently on filesystem+Delta. The implementation plan probes this in its
-first task; if the exception class differs, `load_latest_hash` adopts the actual
-class. The behavior contract — return `{}` when the table doesn't exist yet —
-remains.
+first-load case) extends to filesystem+Delta unchanged.
+
+**Cross-pipeline reads constraint** (discovered during execution, captured in
+ADR-0017 Decision C): unlike DuckLake's catalog-driven discovery, dlt's
+filesystem `sql_client()` discovers tables from the pipeline's stored schema
+state. Change detection is unaffected because it reads from the writer's own
+pipeline. Test helpers and any other cross-pipeline reader must share the
+writer's `pipeline_name` and `pipelines_dir` (`das_load` and `.dlt/pipelines`).
 
 ### Doctor
 
