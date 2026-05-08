@@ -119,6 +119,8 @@ what "verified" means here.
 | OpenAPI / REST      | Postgres    | Credentials: `host`, `port`, `database`, `username`, `password` (ADR-0016) |
 | OData v2 / v4       | SQL Server (mssql) | Credentials: `host`, `port`, `database`, `username`, `password`, `driver`, `encrypt`, `trust_server_certificate` (ADR-0016) |
 | OpenAPI / REST      | SQL Server (mssql) | Credentials: `host`, `port`, `database`, `username`, `password`, `driver`, `encrypt`, `trust_server_certificate` (ADR-0016) |
+| OData v2 / v4       | SQLAlchemy (generic) | Credentials: `url` — any SQLAlchemy URL (SQLite, MySQL, etc.); verified against SQLite (ADR-0016) |
+| OpenAPI / REST      | SQLAlchemy (generic) | Credentials: `url` — any SQLAlchemy URL (SQLite, MySQL, etc.); verified against SQLite (ADR-0016) |
 
 ### Want a combination verified?
 
