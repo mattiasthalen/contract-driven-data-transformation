@@ -182,3 +182,56 @@ def test_postgres_dispatch_forwards_credentials_passthrough() -> None:
     assert forwarded["database"] == "warehouse"
     assert forwarded["username"] == "ingest"
     assert forwarded["password"] == "s3cret"
+
+
+def test_mssql_dispatch_returns_mssql_destination() -> None:
+    target = TargetConfig(
+        destination="mssql",
+        credentials={
+            "host": "localhost",
+            "port": 1433,
+            "database": "das",
+            "username": "sa",
+            "password": "p",
+            "driver": "ODBC Driver 18 for SQL Server",
+            "encrypt": "no",
+            "trust_server_certificate": "yes",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.destination_type == "dlt.destinations.mssql"
+
+
+def test_mssql_dispatch_disables_dataset_name_normalization() -> None:
+    target = TargetConfig(
+        destination="mssql",
+        credentials={
+            "host": "h",
+            "port": 1433,
+            "database": "d",
+            "username": "u",
+            "password": "p",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["enable_dataset_name_normalization"] is False
+
+
+def test_mssql_dispatch_forwards_credentials_passthrough() -> None:
+    creds = {
+        "host": "db.example.com",
+        "port": 1433,
+        "database": "warehouse",
+        "username": "sa",
+        "password": "s3cret",
+        "driver": "ODBC Driver 18 for SQL Server",
+    }
+    target = TargetConfig(destination="mssql", credentials=creds)
+    dest = _build_destination(target)
+    forwarded = dest.config_params["credentials"]
+    assert forwarded["host"] == "db.example.com"
+    assert forwarded["port"] == 1433
+    assert forwarded["database"] == "warehouse"
+    assert forwarded["username"] == "sa"
+    assert forwarded["password"] == "s3cret"
+    assert forwarded["driver"] == "ODBC Driver 18 for SQL Server"
