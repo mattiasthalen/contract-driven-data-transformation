@@ -38,6 +38,9 @@ dev = [
     "pre-commit>=3.7",
     "types-PyYAML>=6.0",
     "types-requests>=2.31",
+    "testcontainers[oracle,mssql]>=4.0",
+    "oracledb>=2.0",
+    "pyodbc>=5.0",
 ]
 
 [tool.pytest.ini_options]
@@ -62,7 +65,7 @@ python_version = "3.12"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pyodata.*"]
+module = ["pyodata.*", "testcontainers.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
