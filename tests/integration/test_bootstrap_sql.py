@@ -41,9 +41,7 @@ def _seed_sqlite(path: Path) -> None:
     engine.dispose()
 
 
-def test_bootstrap_sql_emits_one_contract_per_table(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_bootstrap_sql_emits_one_contract_per_table(workspace: Path, cli_runner: CliRunner) -> None:
     db_path = workspace / "demo.sqlite"
     _seed_sqlite(db_path)
 
@@ -64,9 +62,7 @@ def test_bootstrap_sql_emits_one_contract_per_table(
     assert yamls == ["customers.odcs.yaml", "orders.odcs.yaml"]
 
 
-def test_bootstrap_sql_writes_pks_and_cursor(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_bootstrap_sql_writes_pks_and_cursor(workspace: Path, cli_runner: CliRunner) -> None:
     db_path = workspace / "demo.sqlite"
     _seed_sqlite(db_path)
 
