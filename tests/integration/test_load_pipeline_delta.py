@@ -105,9 +105,7 @@ def test_delta_change_detection_suppresses_duplicate(
     assert _delta_count(workspace, "products") == 1
 
 
-def test_delta_a_b_a_preserved(
-    delta_workspace_with_contract: Path, cli_runner: CliRunner
-) -> None:
+def test_delta_a_b_a_preserved(delta_workspace_with_contract: Path, cli_runner: CliRunner) -> None:
     """A → B → A produces three rows; change detection only suppresses no-ops."""
     workspace = delta_workspace_with_contract
 

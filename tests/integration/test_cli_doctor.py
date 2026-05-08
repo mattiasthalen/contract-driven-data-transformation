@@ -123,9 +123,7 @@ contracts:
     assert "credentials.storage" in result.output
 
 
-def test_doctor_passes_clean_delta_workspace(
-    delta_workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_doctor_passes_clean_delta_workspace(delta_workspace: Path, cli_runner: CliRunner) -> None:
     # The fixture writes a complete das.yaml; doctor should pass it.
     result = cli_runner.invoke(app, ["doctor"])
     assert result.exit_code == 0, result.output

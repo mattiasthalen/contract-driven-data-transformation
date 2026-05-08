@@ -42,9 +42,7 @@ def run_doctor(das_yaml_path: Path | str) -> list[DoctorIssue]:
     elif cfg.target.destination == "delta":
         # See ADR-0017.
         if not cfg.target.credentials.get("bucket_url"):
-            issues.append(
-                DoctorIssue("target", "delta destination missing credentials.bucket_url")
-            )
+            issues.append(DoctorIssue("target", "delta destination missing credentials.bucket_url"))
 
     # Each source: parse _source.yml, ping the spec URL.
     contracts_root = (p.parent / cfg.contracts.root).resolve()
