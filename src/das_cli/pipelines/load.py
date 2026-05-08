@@ -1,7 +1,7 @@
 """P2: read landing files, project per ODCS, append to the warehouse.
 
 The warehouse is dlt-driven; supported destinations are dispatched in
-`_build_destination`. See ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016.
+`_build_destination`. See ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016, ADR-0017.
 """
 
 from __future__ import annotations
@@ -65,8 +65,18 @@ def _build_destination(target: TargetConfig) -> Any:
             credentials=creds,  # type: ignore[arg-type]
             enable_dataset_name_normalization=False,
         )
+    if name == "mssql":
+        # See ADR-0017. `connection_string` is the escape hatch for the
+        # SQLAlchemy-URL form; otherwise the dict is forwarded for dlt's
+        # spec machinery to assemble.
+        cred_arg: Any = creds.pop("connection_string", None) or creds
+        return dlt.destinations.mssql(
+            credentials=cred_arg,
+            enable_dataset_name_normalization=False,
+        )
     raise ValueError(
-        f"Unsupported target.destination: {name!r}. Verified destinations: duckdb, ducklake."
+        f"Unsupported target.destination: {name!r}. "
+        "Verified destinations: duckdb, ducklake, mssql."
     )
 
 

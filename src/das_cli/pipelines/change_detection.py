@@ -1,4 +1,4 @@
-"""Per-PK change-detection filter. See ADR-0004 (filter), ADR-0016 (read path)."""
+"""Per-PK change-detection filter. See ADR-0004 (filter), ADR-0016 (read path), ADR-0017 (portable SQL)."""
 
 from __future__ import annotations
 
@@ -46,10 +46,14 @@ def load_latest_hash(
     from dlt.destinations.exceptions import DatabaseUndefinedRelation
 
     pk_cols = ", ".join(f'"{c}"' for c in primary_key)
+    # Portable ROW_NUMBER() form — runs on DuckDB, MSSQL 2017+, Postgres,
+    # BigQuery, Snowflake. See ADR-0017.
     sql = f"""
-    SELECT {pk_cols}, _row_hash
-    FROM "{dataset}"."{table}"
-    QUALIFY ROW_NUMBER() OVER (PARTITION BY {pk_cols} ORDER BY _dlt_load_id DESC) = 1
+    SELECT {pk_cols}, _row_hash FROM (
+        SELECT {pk_cols}, _row_hash,
+               ROW_NUMBER() OVER (PARTITION BY {pk_cols} ORDER BY _dlt_load_id DESC) AS _das_rn
+        FROM "{dataset}"."{table}"
+    ) t WHERE _das_rn = 1
     """
     try:
         with pipeline.sql_client() as client:
