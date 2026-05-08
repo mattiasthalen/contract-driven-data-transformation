@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add Delta as the third verified destination in das-cli, implemented as a filesystem-alias (`destination: delta` → `dlt.destinations.filesystem(..., default_table_format="delta")`), with full unit/integration/e2e test coverage and a documented architectural decision (ADR-0017).
+**Goal:** Add Delta as the third verified destination in das-cli, implemented as a filesystem-alias (`destination: delta` → `dlt.destinations.filesystem(...)` plus per-resource `table_format="delta"`), with full unit/integration/e2e test coverage and a documented architectural decision (ADR-0017).
 
-**Architecture:** A new `delta` branch in `_build_destination` (`pipelines/load.py`) constructs a `dlt.destinations.filesystem` instance pinned to `default_table_format="delta"`. `_build_load_resource` and `change_detection.py` are unchanged — change detection round-trips through dlt's filesystem `sql_client()`, which is DuckDB-backed and reads Delta tables via `delta_scan`. The `delta` alias keeps the verified contract narrow (Delta-on-filesystem, not Parquet-on-filesystem).
+**Architecture:** A new `delta` branch in `_build_destination` (`pipelines/load.py`) constructs a `dlt.destinations.filesystem` instance. `_build_load_resource` gains an optional `table_format` kwarg, and `run_load` plumbs `"delta"` through it when the destination is `delta` (dlt 1.26 has no destination-level `default_table_format` kwarg — table format is per-resource). `change_detection.py` is unchanged — change detection round-trips through dlt's filesystem `sql_client()`, which is DuckDB-backed and reads Delta tables via `delta_scan`. The `delta` alias keeps the verified contract narrow (Delta-on-filesystem, not Parquet-on-filesystem).
 
 **Tech Stack:** Python 3.12, dlt (≥1.0, with `deltalake` extra adding the Rust-backed `deltalake` package), pytest, typer testing CliRunner. Mirrors the test patterns of the existing DuckLake destination.
 
@@ -76,15 +76,15 @@ git commit -m "deps: add dlt[deltalake] extra for delta destination"
 
 ---
 
-## Task 2: TDD the `delta` branch in `_build_destination`
+## Task 2: TDD the `delta` branch in `_build_destination` + plumb `table_format`
 
 **Files:**
-- Modify: `src/das_cli/pipelines/load.py:42-70`
+- Modify: `src/das_cli/pipelines/load.py`
 - Modify: `tests/unit/test_destination_dispatch.py`
 
-This task probes whether `dlt.destinations.filesystem` accepts the `default_table_format="delta"` kwarg. If Step 3's tests fail with a kwarg-rejection error (TypeError or dlt-specific error mentioning the kwarg), STOP and consult the user — fallbacks (`loader_file_format`, per-resource `table_format`) require a design change before proceeding.
+**Design note:** dlt 1.26 does NOT expose a `default_table_format` kwarg on the filesystem destination factory (verified empirically — silently dropped). Table format is per-resource via `@dlt.resource(..., table_format="delta")`. This task therefore does TWO things: (1) add the `delta` dispatch branch (filesystem with no special kwargs), and (2) plumb `table_format` through `_build_load_resource` and `run_load`. See ADR-0017 Decision B.
 
-- [ ] **Step 1: Write the failing unit tests**
+- [ ] **Step 1: Write the failing unit tests for dispatch**
 
 Append to `tests/unit/test_destination_dispatch.py`:
 
@@ -95,17 +95,8 @@ def test_delta_dispatch_returns_filesystem_destination() -> None:
         credentials={"bucket_url": "./das_delta"},
     )
     dest = _build_destination(target)
-    # Delta is implemented as a filesystem destination with default_table_format=delta.
+    # Delta is implemented as a filesystem destination; table_format is set per-resource.
     assert dest.destination_type == "dlt.destinations.filesystem"
-
-
-def test_delta_dispatch_pins_default_table_format() -> None:
-    target = TargetConfig(
-        destination="delta",
-        credentials={"bucket_url": "./das_delta"},
-    )
-    dest = _build_destination(target)
-    assert dest.config_params["default_table_format"] == "delta"
 
 
 def test_delta_dispatch_forwards_bucket_url_verbatim() -> None:
@@ -132,7 +123,7 @@ def test_delta_dispatch_disables_dataset_name_normalization() -> None:
     assert dest.config_params["enable_dataset_name_normalization"] is False
 ```
 
-Also update the existing `test_unknown_destination_raises_value_error` to assert on the updated error string:
+Also UPDATE the existing `test_unknown_destination_raises_value_error` to assert on the new error string:
 
 ```python
 def test_unknown_destination_raises_value_error() -> None:
@@ -147,7 +138,7 @@ def test_unknown_destination_raises_value_error() -> None:
 - [ ] **Step 2: Run the new tests to verify they fail**
 
 Run: `uv run pytest tests/unit/test_destination_dispatch.py -v`
-Expected: the five new `test_delta_*` tests FAIL because the `delta` branch doesn't exist (likely a `ValueError: Unsupported target.destination`); `test_unknown_destination_raises_value_error` FAILS because the error string still says `Verified destinations: duckdb, ducklake.`. All previously-passing tests still pass.
+Expected: the four new `test_delta_*` tests FAIL because the `delta` branch doesn't exist (likely a `ValueError: Unsupported target.destination`); `test_unknown_destination_raises_value_error` FAILS because the error string still says `Verified destinations: duckdb, ducklake.`. All previously-passing tests still pass.
 
 - [ ] **Step 3: Add the `delta` branch and update the error message**
 
@@ -185,11 +176,10 @@ with:
             enable_dataset_name_normalization=False,
         )
     if name == "delta":
-        # See ADR-0017: delta is an alias for filesystem + default_table_format=delta.
+        # See ADR-0017: delta is an alias for filesystem; table_format is per-resource.
         bucket_url = creds.get("bucket_url", "./das_delta")
         return dlt.destinations.filesystem(
             bucket_url=bucket_url,
-            default_table_format="delta",
             enable_dataset_name_normalization=False,
         )
     raise ValueError(
@@ -201,23 +191,130 @@ with:
 - [ ] **Step 4: Run the unit tests to verify they pass**
 
 Run: `uv run pytest tests/unit/test_destination_dispatch.py -v`
-Expected: all tests PASS, including the five new `test_delta_*` tests and the updated `test_unknown_destination_raises_value_error`.
+Expected: all tests PASS, including the four new `test_delta_*` tests and the updated `test_unknown_destination_raises_value_error`.
 
-If `test_delta_dispatch_pins_default_table_format` fails because `default_table_format` is rejected by the dlt factory (TypeError or similar), STOP and consult the user before continuing.
+- [ ] **Step 5: Plumb `table_format` through `_build_load_resource` and `run_load`**
 
-- [ ] **Step 5: Run the full unit test suite to verify no regressions**
+This is the per-resource table-format wiring. Edit `src/das_cli/pipelines/load.py`.
+
+In `_build_load_resource`, add `table_format: str | None = None` to the signature and forward it into the `@dlt.resource(...)` decorator. The function currently looks like:
+
+```python
+def _build_load_resource(
+    contract: LoadedContract,
+    *,
+    landing_dir: Path,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    pipeline: dlt.Pipeline,
+    dataset: str,
+    schema_contract: dict[str, str],
+    progress_handle: ProgressHandle | None = None,
+) -> Any:
+    cols = build_dlt_columns(contract.contract)
+    table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
+
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
+        name=table_name,
+        write_disposition="append",
+        primary_key=primary_key or None,
+        columns=cols,
+        schema_contract=schema_contract,
+    )
+    def _gen() -> Iterator[dict[str, Any]]:
+```
+
+Change it to:
+
+```python
+def _build_load_resource(
+    contract: LoadedContract,
+    *,
+    landing_dir: Path,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    pipeline: dlt.Pipeline,
+    dataset: str,
+    schema_contract: dict[str, str],
+    table_format: str | None = None,
+    progress_handle: ProgressHandle | None = None,
+) -> Any:
+    cols = build_dlt_columns(contract.contract)
+    table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
+
+    # See ADR-0017: table_format is set per-resource (dlt has no destination-level pin).
+    resource_kwargs: dict[str, Any] = {
+        "name": table_name,
+        "write_disposition": "append",
+        "primary_key": primary_key or None,
+        "columns": cols,
+        "schema_contract": schema_contract,
+    }
+    if table_format is not None:
+        resource_kwargs["table_format"] = table_format
+
+    @dlt.resource(**resource_kwargs)  # type: ignore[misc,call-overload,untyped-decorator]
+    def _gen() -> Iterator[dict[str, Any]]:
+```
+
+In `run_load`, compute `table_format` from `cfg.target.destination` once and pass it through to every `_build_load_resource` call. Find the existing call site (around line 273):
+
+```python
+            res = _build_load_resource(
+                c,
+                landing_dir=landing_root / src.name / c.resource_name,
+                hash_exclude=hash_exclude,
+                primary_key=primary_keys_for(c.contract),
+                pipeline=pipeline,
+                dataset=dataset,
+                schema_contract=schema_contract,
+                progress_handle=progress_handle,
+            )
+```
+
+Replace with:
+
+```python
+            res = _build_load_resource(
+                c,
+                landing_dir=landing_root / src.name / c.resource_name,
+                hash_exclude=hash_exclude,
+                primary_key=primary_keys_for(c.contract),
+                pipeline=pipeline,
+                dataset=dataset,
+                schema_contract=schema_contract,
+                table_format=table_format,
+                progress_handle=progress_handle,
+            )
+```
+
+And immediately above the `resources: list[Any] = []` block (just before the `for src in sources:` loop), compute the table format once:
+
+```python
+    # See ADR-0017: per-destination table format. Currently only delta sets a value.
+    table_format: str | None = "delta" if cfg.target.destination == "delta" else None
+```
+
+- [ ] **Step 6: Run the full unit test suite to verify no regressions**
 
 Run: `uv run pytest tests/unit -v`
-Expected: all unit tests pass.
+Expected: all unit tests pass. The plumbing change in `_build_load_resource` is exercised by the existing duckdb/ducklake unit tests (which pass `table_format=None` by default) and will be covered end-to-end by Task 4's integration tests.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Run the full integration suite to verify no regressions**
+
+Run: `uv run pytest tests/integration -v`
+Expected: existing duckdb and ducklake integration tests still pass. The added optional kwarg defaults to `None`, so existing call paths are unchanged.
+
+- [ ] **Step 8: Commit**
 
 ```bash
 git add src/das_cli/pipelines/load.py tests/unit/test_destination_dispatch.py
-git commit -m "feat(load): dispatch delta destination via filesystem alias
+git commit -m "feat(load): dispatch delta destination + per-resource table_format
 
-target.destination=delta now constructs dlt.destinations.filesystem
-with default_table_format=delta. See ADR-0017."
+target.destination=delta now constructs dlt.destinations.filesystem and
+plumbs table_format='delta' through _build_load_resource. dlt 1.26 has
+no default_table_format on the filesystem factory; per-resource is the
+only mechanism. See ADR-0017."
 ```
 
 ---
@@ -282,7 +379,9 @@ def delta_reader_pipeline(
 
     Used by integration and e2e tests to query loaded data via `sql_client()`,
     which on filesystem destinations is a DuckDB-backed in-memory client that
-    reads Delta tables via `delta_scan`. See ADR-0017.
+    reads Delta tables via `delta_scan`. The reader does not need
+    `table_format`; dlt's filesystem destination discovers the format from the
+    schema metadata file written at load time. See ADR-0017.
     """
     import dlt
 
@@ -290,7 +389,6 @@ def delta_reader_pipeline(
         pipeline_name=pipeline_name,
         destination=dlt.destinations.filesystem(
             bucket_url=str(workspace / "das_delta"),
-            default_table_format="delta",
             enable_dataset_name_normalization=False,
         ),
         pipelines_dir=str(workspace / ".dlt" / pipeline_name),
@@ -809,16 +907,22 @@ but this ADR records the fact explicitly.
 ## Decision
 
 **Decision A: das-cli's `target.destination: delta` is an alias for
-`dlt.destinations.filesystem(bucket_url=..., default_table_format="delta",
-enable_dataset_name_normalization=False)`.** The alias is owned by
-`_build_destination`; users do not see "filesystem" in `das.yaml` for this
-verified slice. `bucket_url` is forwarded verbatim — no auto-prefix, since a
-bare path is a valid filesystem path. Default `bucket_url` is `./das_delta`
-when omitted, mirroring the duckdb destination's `./das.duckdb` default.
+`dlt.destinations.filesystem(bucket_url=..., enable_dataset_name_normalization=False)`,
+combined with a per-resource `table_format="delta"` set inside
+`_build_load_resource`.** The alias is owned by `_build_destination`; users
+do not see "filesystem" in `das.yaml` for this verified slice. `bucket_url`
+is forwarded verbatim — no auto-prefix, since a bare path is a valid
+filesystem path. Default `bucket_url` is `./das_delta` when omitted,
+mirroring the duckdb destination's `./das.duckdb` default.
 
-**Decision B: `default_table_format` is set at destination construction, not
-per-resource.** `_build_load_resource` stays destination-agnostic. If a future
-destination needs per-resource table format, that's a separate ADR.
+**Decision B: Table format is set per-resource via a new optional
+`table_format` kwarg on `_build_load_resource`, plumbed from
+`cfg.target.destination` in `run_load`.** dlt 1.26 does not expose a
+`default_table_format` kwarg on the filesystem destination factory — the
+kwarg is silently dropped. Per-resource is the only mechanism dlt provides.
+The coupling introduced into `_build_load_resource` is a single string
+kwarg with a `None` default; the function still doesn't know about
+destinations specifically — it forwards a string into `@dlt.resource(...)`.
 
 **Decision C: change detection continues to read through `pipeline.sql_client()`.**
 For the filesystem destination this is a DuckDB-backed in-memory SQL client that
@@ -831,9 +935,10 @@ same `DatabaseUndefinedRelation` exception contract for the missing-table path.
 - **`destination: filesystem` + `table_format: delta`.** Rejected: exposes a
   knob whose Parquet branch is unverified; the user-facing name should reflect
   what das-cli has actually tested.
-- **Per-resource `table_format` set in `_build_load_resource`.** Rejected:
-  couples resource construction to destination quirks. ADR-0016 keeps
-  `_build_destination` as the single dispatch point; this ADR preserves that.
+- **Destination-level `default_table_format` via dlt's filesystem factory.**
+  Preferred design; rejected because dlt 1.26's filesystem factory does not
+  accept that kwarg (silently dropped). Forced the per-resource approach in
+  Decision B.
 - **Adding both `delta` and `filesystem` as separate dispatch branches.**
   Rejected: premature. Verify Parquet-on-filesystem when there is a use case;
   give it its own dispatch branch and matrix row at that point.
@@ -992,7 +1097,7 @@ Expected: push succeeds; the branch is updated on the remote with all task commi
 
 ## Notes for the executing engineer
 
-**Risk: `default_table_format` kwarg rejected by dlt.** Surfaces as a failed unit test in Task 2 Step 4. Fallback options, in preference order: (a) `loader_file_format="delta"`, (b) per-resource `table_format` propagated through `_build_load_resource` via a new optional kwarg, (c) `pipeline.run(..., loader_file_format=...)` at the call site. If hit, STOP and consult the user — option (b) requires revising Decision B in ADR-0017.
+**Resolved risk: `default_table_format` kwarg.** During execution this risk materialized — dlt 1.26's filesystem factory silently drops the kwarg (verified empirically). Decision B in ADR-0017 was inverted to set `table_format` per-resource via `_build_load_resource`, which is the only mechanism dlt provides. The plan above (Task 2) reflects this corrected design.
 
 **Risk: missing-table exception class differs on filesystem+Delta.** Surfaces as a failed integration test in Task 4 Step 2 — specifically `test_delta_change_detection_suppresses_duplicate` returning a row count of 2 instead of 1, because `load_latest_hash` failed to catch the missing-table case and reported empty hashes. Fix: widen the catch in `src/das_cli/pipelines/change_detection.py` (read it first to find the catch site) to also catch the actual exception class. If the change requires more than adding one exception type to the existing `except` clause, STOP and consult the user — Decision C in ADR-0017 needs revisiting.
 

@@ -84,7 +84,6 @@ if name == "delta":
     bucket_url = creds.get("bucket_url", "./das_delta")
     return dlt.destinations.filesystem(
         bucket_url=bucket_url,
-        default_table_format="delta",
         enable_dataset_name_normalization=False,
     )
 ```
@@ -95,10 +94,13 @@ Three things to call out:
   The `filesystem` name does not appear in user-facing config under this design;
   if Parquet-on-filesystem ever needs verification, it gets its own dispatch
   branch and matrix row.
-- **`default_table_format="delta"` at destination construction.** Sets the table
-  format once for every resource that lands. `_build_load_resource` stays
-  unchanged — no per-resource `table_format` kwarg, no coupling between resource
-  construction and destination quirks.
+- **Table format is per-resource, not destination-level.** dlt 1.26 does not
+  expose a `default_table_format` kwarg on `dlt.destinations.filesystem`;
+  `table_format` is set on each `@dlt.resource(...)`. `_build_load_resource`
+  takes a new optional `table_format: str | None = None` kwarg, and `run_load`
+  computes it from `cfg.target.destination` (`"delta"` → `"delta"`, otherwise
+  `None`). This is the minimum coupling needed: the resource builder knows
+  about a single string kwarg, not about destinations.
 - **`enable_dataset_name_normalization=False` is unconditional**, per ADR-0016.
 
 The `unknown destination` error message updates to list the third name:
@@ -265,21 +267,26 @@ Each step is a separately-green commit.
 One new ADR: **`docs/adrs/0017-delta-destination-via-filesystem-alias.md`**.
 
 - **Decision A:** `target.destination: delta` is an alias for
-  `dlt.destinations.filesystem(bucket_url=..., default_table_format="delta",
-  enable_dataset_name_normalization=False)`. The alias is owned by
-  `_build_destination`; users do not see "filesystem" in `das.yaml` for this
-  verified slice.
-- **Decision B:** `default_table_format` is set at destination construction,
-  not per-resource, so `_build_load_resource` stays destination-agnostic.
+  `dlt.destinations.filesystem(bucket_url=..., enable_dataset_name_normalization=False)`,
+  combined with a per-resource `table_format="delta"` set by
+  `_build_load_resource`. The alias is owned by `_build_destination`; users
+  do not see "filesystem" in `das.yaml` for this verified slice.
+- **Decision B:** Table format is set per-resource via a new optional
+  `table_format` kwarg on `_build_load_resource`, plumbed from
+  `cfg.target.destination` in `run_load`. dlt 1.26 does not expose a
+  `default_table_format` destination-level kwarg; per-resource is the only
+  mechanism dlt provides. The coupling is a single string kwarg, not a
+  destination-aware code path.
 - **Decision C:** Change detection continues to read through
   `pipeline.sql_client()`. For the filesystem destination this is a
   DuckDB-backed in-memory SQL client that reads Delta tables via `delta_scan`.
   This extends ADR-0016's contract surface to filesystem-style sql_clients.
 - **Alternatives considered:** `destination: filesystem` + `table_format: delta`
-  (rejected — exposes a knob whose Parquet branch is unverified); per-resource
-  `table_format` set in `_build_load_resource` (rejected — couples resource
-  construction to destination quirks); separate `delta` and `filesystem`
-  dispatch branches (rejected — premature).
+  (rejected — exposes a knob whose Parquet branch is unverified); separate
+  `delta` and `filesystem` dispatch branches (rejected — premature). A
+  destination-level `default_table_format` was preferred but is not exposed
+  by dlt 1.26's filesystem factory (silently dropped), forcing the
+  per-resource approach in Decision B.
 - **Consequences:** dlt's filesystem `sql_client()` is now a contract surface
   alongside ADR-0016's general claim. The `delta` alias locks users out of
   Parquet-on-filesystem under that name; that is intentional — it is what is
