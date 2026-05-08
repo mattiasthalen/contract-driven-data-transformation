@@ -543,7 +543,7 @@ name = "das-cli"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "dlt", extra = ["deltalake", "duckdb", "ducklake", "filesystem", "parquet", "postgres", "sql-database"] },
+    { name = "dlt", extra = ["deltalake", "duckdb", "ducklake", "filesystem", "mssql", "parquet", "postgres", "sql-database"] },
     { name = "jinja2" },
     { name = "pydantic" },
     { name = "pyodata" },
@@ -572,7 +572,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dlt", extras = ["deltalake", "duckdb", "ducklake", "filesystem", "parquet", "postgres", "sql-database"], specifier = ">=1.0" },
+    { name = "dlt", extras = ["deltalake", "duckdb", "ducklake", "filesystem", "mssql", "parquet", "postgres", "sql-database"], specifier = ">=1.0" },
     { name = "jinja2", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyodata", specifier = ">=1.10" },
@@ -690,6 +690,9 @@ ducklake = [
 filesystem = [
     { name = "botocore" },
     { name = "s3fs" },
+]
+mssql = [
+    { name = "pyodbc" },
 ]
 parquet = [
     { name = "pyarrow" },
