@@ -25,6 +25,17 @@ from das_cli.progress import ProgressHandle
 _HTTP_SOURCE_TYPES = {"odata", "openapi", "rest"}
 
 
+class _SqlResourceList(list[Any]):
+    """A list with a SQLAlchemy engine attached for caller-side disposal.
+
+    See ADR-0018: SQL sources construct a SQLAlchemy ``Engine`` whose lifecycle
+    dlt does not own. We stash it on the resources list so ``run_extract`` can
+    dispose it after the pipeline run completes.
+    """
+
+    _das_sql_engine: Any = None
+
+
 class UnknownSourceTypeError(ValueError):
     """Raised when `_source.yml.type` doesn't have a builder."""
 
@@ -128,6 +139,96 @@ def _build_http_resources(
     return out
 
 
+def _make_sql_resource(
+    *,
+    engine: Any,
+    resource_name: str,
+    table: str,
+    schema: str | None,
+    cursor: str | None,
+    limit: int | None,
+    progress_handle: ProgressHandle | None,
+) -> Any:
+    from dlt.sources.sql_database import sql_table  # type: ignore[attr-defined]
+
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
+        name=resource_name,
+        write_disposition="append",
+        columns={"_data": {"data_type": "json", "nullable": False}},
+        primary_key=None,
+    )
+    def _gen() -> Iterator[dict[str, Any]]:
+        kwargs: dict[str, Any] = {
+            "credentials": engine,
+            "table": table,
+            "chunk_size": 10_000,
+        }
+        if schema is not None:
+            kwargs["schema"] = schema
+        if cursor is not None:
+            kwargs["incremental"] = dlt.sources.incremental(cursor)  # type: ignore[attr-defined]
+
+        base = sql_table(**kwargs)
+
+        def _wrap_blobs() -> Iterator[dict[str, Any]]:
+            for row in base:
+                yield {"_data": row}
+
+        source: Iterator[dict[str, Any]] = _wrap_blobs()
+        if limit is not None:
+            source = _limit_gen(source, limit)
+        if progress_handle is not None:
+            source = progress_handle.wrap(resource_name, source)
+        yield from source
+
+    return _gen
+
+
+def _build_sql_resources(
+    scfg: SourceConfig,
+    contracts: list[LoadedContract],
+    *,
+    source_name: str,
+    limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
+) -> list[Any]:
+    """Build dlt resources for a SQL source. See ADR-0018.
+
+    The returned list carries the SQLAlchemy engine on `_das_sql_engine`
+    so the caller (run_extract) can dispose it after the pipeline run.
+    """
+    from sqlalchemy import create_engine
+
+    engine = create_engine(scfg.endpoint)
+    out: _SqlResourceList = _SqlResourceList()
+    for contract in contracts:
+        spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref") or {}
+        # `das.spec_ref` is populated by bootstrap_sql_contracts; for hand-written
+        # contracts that omit it, fall back to physical_name and dlt's default schema.
+        schema: str | None = spec_ref.get("schema") if isinstance(spec_ref, dict) else None
+        spec_table = spec_ref.get("table") if isinstance(spec_ref, dict) else None
+        if isinstance(spec_table, str) and spec_table:
+            table = spec_table
+        else:
+            physical_name = contract.contract.primary_schema.physicalName
+            table = physical_name if physical_name is not None else contract.resource_name
+        cursor = get_das_value(contract.contract.custom_properties, "das.cursor")
+
+        out.append(
+            _make_sql_resource(
+                engine=engine,
+                resource_name=contract.resource_name,
+                table=table,
+                schema=schema,
+                cursor=cursor,
+                limit=limit,
+                progress_handle=progress_handle,
+            )
+        )
+    out._das_sql_engine = engine
+    return out
+
+
 def build_extract_resources(
     scfg: SourceConfig,
     contracts: list[LoadedContract],
@@ -139,6 +240,15 @@ def build_extract_resources(
     """Build a list of dlt resources for P1 extraction."""
     if scfg.type in _HTTP_SOURCE_TYPES:
         return _build_http_resources(
+            scfg,
+            contracts,
+            source_name=source_name,
+            limit=limit,
+            progress_handle=progress_handle,
+        )
+    if scfg.type == "sql":
+        # See ADR-0018.
+        return _build_sql_resources(
             scfg,
             contracts,
             source_name=source_name,

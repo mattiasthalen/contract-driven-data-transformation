@@ -72,7 +72,14 @@ def run_extract(
         progress=dlt_progress,
     )
 
-    pipeline.run(resources, loader_file_format="jsonl")
+    try:
+        pipeline.run(resources, loader_file_format="jsonl")
+    finally:
+        # See ADR-0018: SQL sources stash a SQLAlchemy engine on the resource list
+        # so we can dispose it after the run. HTTP sources don't need this.
+        engine = getattr(resources, "_das_sql_engine", None)
+        if engine is not None:
+            engine.dispose()
 
     # Count rows by inspecting written files (simple, reliable for local v0.1).
     # Files are nested under <resource_name>/_extracted_on=YYYY-MM-DD/<load_id>.<file_id>.<ext>;
