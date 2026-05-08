@@ -238,3 +238,70 @@ def test_source_add_creates_env_when_missing(workspace: Path, cli_runner: CliRun
     assert "Source credentials" in env
     assert "# northwind (bearer)" in env
     assert "NORTHWIND__TOKEN=" in env
+
+
+def test_source_add_sql_writes_templated_endpoint(workspace: Path, cli_runner: CliRunner) -> None:
+    cli_runner.invoke(app, ["init"])
+    result = cli_runner.invoke(
+        app,
+        [
+            "source",
+            "add",
+            "finance",
+            "--type",
+            "sql",
+            "--url",
+            "oracle+oracledb://oracle-host:1521/?service_name=XEPDB1",
+        ],
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    raw = yaml.safe_load((workspace / "contracts" / "finance" / "_source.yml").read_text())
+    assert raw["type"] == "sql"
+    assert "{{ env_var('FINANCE__USERNAME') }}" in raw["endpoint"]
+    assert "{{ env_var('FINANCE__PASSWORD') }}" in raw["endpoint"]
+    assert raw["endpoint"].endswith("@oracle-host:1521/?service_name=XEPDB1")
+    assert raw["spec"] == {"kind": "sql"}
+    assert raw["auth"]["type"] == "none"
+
+    env_text = (workspace / ".env").read_text()
+    assert "FINANCE__USERNAME=" in env_text
+    assert "FINANCE__PASSWORD=" in env_text
+
+
+def test_source_add_sql_rejects_userinfo_in_url(workspace: Path, cli_runner: CliRunner) -> None:
+    cli_runner.invoke(app, ["init"])
+    result = cli_runner.invoke(
+        app,
+        [
+            "source",
+            "add",
+            "finance",
+            "--type",
+            "sql",
+            "--url",
+            "oracle+oracledb://scott:tiger@oracle-host:1521/?service_name=XEPDB1",
+        ],
+    )
+    assert result.exit_code == 2, result.stdout + result.stderr
+    assert "credentials" in (result.stdout + result.stderr).lower()
+
+
+def test_source_add_sql_rejects_auth_flag(workspace: Path, cli_runner: CliRunner) -> None:
+    cli_runner.invoke(app, ["init"])
+    result = cli_runner.invoke(
+        app,
+        [
+            "source",
+            "add",
+            "finance",
+            "--type",
+            "sql",
+            "--url",
+            "oracle+oracledb://oracle-host:1521/?service_name=XE",
+            "--auth",
+            "basic",
+        ],
+    )
+    assert result.exit_code == 2
+    msg = (result.stdout + result.stderr).lower()
+    assert "auth" in msg and "sql" in msg
