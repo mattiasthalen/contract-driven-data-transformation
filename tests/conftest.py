@@ -156,3 +156,84 @@ def delta_reader_pipeline(workspace: Path) -> dlt.Pipeline:
 @pytest.fixture()
 def fixtures_dir() -> Path:
     return Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(scope="module")
+def postgres_url() -> Iterator[str]:
+    """Start a Postgres container; yield a SQLAlchemy-style URL with credentials.
+
+    Module-scoped: container startup is the dominant cost in this suite.
+    """
+    pytest.importorskip("testcontainers.postgres")
+    from testcontainers.postgres import PostgresContainer
+
+    container = PostgresContainer("postgres:16-alpine")
+    container.start()
+    try:
+        yield container.get_connection_url()
+    finally:
+        container.stop()
+
+
+@pytest.fixture()
+def postgres_workspace(
+    tmp_path: Path,
+    postgres_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Path]:
+    """A das workspace targeting the running Postgres container.
+
+    The container is module-scoped, so we wipe any `das%` schemas left over
+    from prior tests in the same module to keep each test isolated.
+    """
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine.url import make_url
+
+    parsed = make_url(postgres_url)
+
+    engine = create_engine(postgres_url)
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT schema_name FROM information_schema.schemata "
+                "WHERE schema_name LIKE 'das%'"
+            )
+        ).fetchall()
+        for (schema,) in rows:
+            conn.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+    engine.dispose()
+
+    landing = tmp_path / "landing"
+    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: postgres
+  credentials:
+    host: {parsed.host}
+    port: {parsed.port}
+    database: {parsed.database}
+    username: {parsed.username}
+    password: {parsed.password}
+
+landing:
+  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
+  credentials: {{}}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    yield tmp_path
