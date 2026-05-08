@@ -17,6 +17,23 @@ from typer.testing import CliRunner
 from das_cli.cli import app
 
 
+def _split_sql_statements(sql: str) -> list[str]:
+    """Split a SQL script into executable statements, stripping `--` line comments.
+
+    Each statement (delimited by `;`) is stripped of full-line `--` comments,
+    then trimmed. Empty statements and bare `COMMIT` keywords are skipped — the
+    SQLAlchemy connection auto-commits at exit of `engine.begin()`.
+    """
+    out: list[str] = []
+    for chunk in sql.split(";"):
+        body_lines = [line for line in chunk.splitlines() if not line.strip().startswith("--")]
+        body = "\n".join(body_lines).strip()
+        if not body or body.upper() == "COMMIT":
+            continue
+        out.append(body)
+    return out
+
+
 @pytest.fixture(scope="module")
 def mssql_url() -> Iterator[str]:
     """Spin SQL Server 2022, run the seed, yield a mssql+pyodbc SQLAlchemy URL."""
@@ -51,9 +68,7 @@ def mssql_url() -> Iterator[str]:
 
         engine = create_engine(url)
         with engine.begin() as conn:
-            for stmt in [s.strip() for s in seed_sql.split(";") if s.strip()]:
-                if stmt.startswith("--"):
-                    continue
+            for stmt in _split_sql_statements(seed_sql):
                 conn.execute(text(stmt))
         engine.dispose()
         yield url
