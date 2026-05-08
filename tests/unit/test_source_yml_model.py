@@ -132,3 +132,27 @@ def test_spec_kind_openapi_rejects_tables() -> None:
     }
     with pytest.raises(ValidationError, match=r"tables"):
         SourceConfig.model_validate(payload)
+
+
+def test_spec_kind_none_rejects_schemas() -> None:
+    payload = {
+        "type": "filesystem",
+        "endpoint": "file:///tmp",
+        "spec": {"kind": "none", "schemas": ["HR"]},
+        "auth": {"type": "none"},
+    }
+    with pytest.raises(ValidationError, match=r"schemas"):
+        SourceConfig.model_validate(payload)
+
+
+def test_spec_kind_rest_rejects_include_views() -> None:
+    payload = {
+        "type": "rest",
+        "endpoint": "https://example.com/api/v1",
+        "spec": {"kind": "openapi", "swagger_url": "https://example.com/api/v1/swagger.json"},
+        "auth": {"type": "none"},
+    }
+    # The above payload is valid (kind=openapi, no SQL fields). Now corrupt it.
+    payload["spec"] = {"kind": "openapi", "swagger_url": "https://x/y.json", "include_views": True}
+    with pytest.raises(ValidationError, match=r"include_views"):
+        SourceConfig.model_validate(payload)

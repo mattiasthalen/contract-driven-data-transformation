@@ -28,25 +28,17 @@ class SpecConfig(BaseModel):
         if self.kind == "sql":
             for field in http_only:
                 if getattr(self, field) is not None:
-                    raise ValueError(
-                        f"`spec.{field}` is not allowed when `spec.kind == 'sql'`"
-                    )
+                    raise ValueError(f"`spec.{field}` is not allowed when `spec.kind == 'sql'`")
         else:
-            if self.schemas is not None:
-                raise ValueError(
-                    f"`spec.schemas` is only allowed when `spec.kind == 'sql'` "
-                    f"(got kind='{self.kind}')"
-                )
-            if self.tables is not None:
-                raise ValueError(
-                    f"`spec.tables` is only allowed when `spec.kind == 'sql'` "
-                    f"(got kind='{self.kind}')"
-                )
-            if self.include_views:
-                raise ValueError(
-                    f"`spec.include_views` is only allowed when `spec.kind == 'sql'` "
-                    f"(got kind='{self.kind}')"
-                )
+            for field in sql_only:
+                value = getattr(self, field)
+                # schemas/tables default to None; include_views defaults to False.
+                # Both shapes mean "unset"; anything else means "set".
+                if value not in (None, False):
+                    raise ValueError(
+                        f"`spec.{field}` is only allowed when `spec.kind == 'sql'` "
+                        f"(got kind='{self.kind}')"
+                    )
         return self
 
 
