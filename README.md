@@ -115,6 +115,8 @@ what "verified" means here.
 | OpenAPI / REST      | Delta       | Local Delta tables on filesystem (ADR-0017)            |
 | Oracle (oracledb)   | DuckDB      | SQLAlchemy reflection (ADR-0018); Oracle Free          |
 | SQL Server (pyodbc) | DuckDB      | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
+| OData v2 / v4       | Postgres    | Credentials: `host`, `port`, `database`, `username`, `password` (ADR-0016) |
+| OpenAPI / REST      | Postgres    | Credentials: `host`, `port`, `database`, `username`, `password` (ADR-0016) |
 
 ### Want a combination verified?
 
