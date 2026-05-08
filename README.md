@@ -55,6 +55,23 @@ das contract bootstrap adventureworks
 das ingest adventureworks
 ```
 
+For a SQL source (Oracle / SQL Server / Postgres / MySQL / SQLite), pass a
+SQLAlchemy URL with no credentials — das-cli templates `env_var(...)` for
+username / password into `_source.yml` and writes a matching `.env`
+block. The driver wheel is your responsibility:
+
+```bash
+uv tool install das-cli --with oracledb       # or --with pyodbc
+
+das source add finance \
+  --type sql \
+  --url "oracle+oracledb://oracle-host:1521/?service_name=XEPDB1"
+# Edit .env: set FINANCE__USERNAME / FINANCE__PASSWORD.
+
+das contract bootstrap finance
+das ingest finance
+```
+
 After `das ingest`:
 
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
@@ -88,14 +105,16 @@ what "verified" means here.
 
 ### Verified
 
-| Source         | Destination | Notes                                         |
-|----------------|-------------|-----------------------------------------------|
-| OData v2 / v4  | DuckDB      | OData metadata bootstrap (ADR-0006)           |
-| OpenAPI / REST | DuckDB      | Per-resource `das.endpoint` (ADR-0014, 0015)  |
-| OData v2 / v4  | DuckLake    | Local DuckDB-file catalog (ADR-0016)          |
-| OpenAPI / REST | DuckLake    | Local DuckDB-file catalog (ADR-0016)          |
-| OData v2 / v4  | Delta       | Local Delta tables on filesystem (ADR-0017)   |
-| OpenAPI / REST | Delta       | Local Delta tables on filesystem (ADR-0017)   |
+| Source              | Destination | Notes                                                  |
+|---------------------|-------------|--------------------------------------------------------|
+| OData v2 / v4       | DuckDB      | OData metadata bootstrap (ADR-0006)                    |
+| OpenAPI / REST      | DuckDB      | Per-resource `das.endpoint` (ADR-0014, 0015)           |
+| OData v2 / v4       | DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
+| OpenAPI / REST      | DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
+| OData v2 / v4       | Delta       | Local Delta tables on filesystem (ADR-0017)            |
+| OpenAPI / REST      | Delta       | Local Delta tables on filesystem (ADR-0017)            |
+| Oracle (oracledb)   | DuckDB      | SQLAlchemy reflection (ADR-0018); Oracle Free          |
+| SQL Server (pyodbc) | DuckDB      | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
 
 ### Want a combination verified?
 
