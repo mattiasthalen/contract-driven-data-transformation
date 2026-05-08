@@ -350,3 +350,42 @@ defaults:
 """
     )
     yield tmp_path
+
+
+@pytest.fixture()
+def sqlalchemy_workspace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Path]:
+    """A das workspace targeting a SQLite file via the generic sqlalchemy dest."""
+    db_path = tmp_path / "test.db"
+    landing = tmp_path / "landing"
+    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: sqlalchemy
+  credentials:
+    url: sqlite:///{db_path}
+
+landing:
+  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
+  credentials: {{}}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    yield tmp_path
