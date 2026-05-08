@@ -131,28 +131,25 @@ def ducklake_reader_pipeline(
     )
 
 
-def delta_reader_pipeline(
-    workspace: Path,
-    *,
-    pipeline_name: str = "das_load_read",
-) -> dlt.Pipeline:
+def delta_reader_pipeline(workspace: Path) -> dlt.Pipeline:
     """A reader dlt pipeline pointed at the workspace's Delta tables.
 
-    Used by integration and e2e tests to query loaded data via `sql_client()`,
-    which on filesystem destinations is a DuckDB-backed in-memory client that
-    reads Delta tables via `delta_scan`. The reader does not need
-    `table_format`; dlt's filesystem destination discovers the format from the
-    schema metadata file written at load time. See ADR-0017.
+    Unlike DuckLake (where the catalog drives table discovery), dlt's
+    filesystem `sql_client()` discovers tables from the pipeline's stored
+    schema state. The reader therefore must share `pipeline_name` and
+    `pipelines_dir` with the writer (`das_load` / `.dlt/pipelines`, see
+    `pipelines/load.py:run_load`). It is read-only — only `sql_client()`
+    is used — so no writer-state collision occurs. See ADR-0017.
     """
     import dlt
 
     return dlt.pipeline(
-        pipeline_name=pipeline_name,
+        pipeline_name="das_load",
         destination=dlt.destinations.filesystem(
             bucket_url=str(workspace / "das_delta"),
             enable_dataset_name_normalization=False,
         ),
-        pipelines_dir=str(workspace / ".dlt" / pipeline_name),
+        pipelines_dir=str(workspace / ".dlt" / "pipelines"),
     )
 
 
