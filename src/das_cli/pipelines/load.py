@@ -78,9 +78,15 @@ def _build_destination(target: TargetConfig) -> Any:
             credentials=creds,  # type: ignore[arg-type]
             enable_dataset_name_normalization=False,
         )
+    if name == "mssql":
+        # See ADR-0016: passthrough creds, no field-name translation.
+        return dlt.destinations.mssql(
+            credentials=creds,  # type: ignore[arg-type]
+            enable_dataset_name_normalization=False,
+        )
     raise ValueError(
         f"Unsupported target.destination: {name!r}. "
-        f"Verified destinations: duckdb, ducklake, delta, postgres."
+        f"Verified destinations: duckdb, ducklake, delta, postgres, mssql."
     )
 
 
