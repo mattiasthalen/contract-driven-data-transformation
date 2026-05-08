@@ -117,6 +117,8 @@ what "verified" means here.
 | SQL Server (pyodbc) | DuckDB      | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
 | OData v2 / v4       | Postgres    | Credentials: `host`, `port`, `database`, `username`, `password` (ADR-0016) |
 | OpenAPI / REST      | Postgres    | Credentials: `host`, `port`, `database`, `username`, `password` (ADR-0016) |
+| OData v2 / v4       | SQL Server (mssql) | Credentials: `host`, `port`, `database`, `username`, `password`, `driver`, `encrypt`, `trust_server_certificate` (ADR-0016) |
+| OpenAPI / REST      | SQL Server (mssql) | Credentials: `host`, `port`, `database`, `username`, `password`, `driver`, `encrypt`, `trust_server_certificate` (ADR-0016) |
 
 ### Want a combination verified?
 
