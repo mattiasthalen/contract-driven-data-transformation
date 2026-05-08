@@ -34,6 +34,23 @@ def _split_sql_statements(sql: str) -> list[str]:
     return out
 
 
+def _scope_to_seed_tables(workspace: Path, source_name: str) -> None:
+    """Pin `_source.yml` to the seed tables only.
+
+    Without scoping, bootstrap reflects every table in `dbo` — including the
+    handful of system tables SQL Server keeps there. Pinning keeps the test
+    deterministic. SQL Server preserves the case from CREATE TABLE in the
+    catalog, so the filter is lower-case.
+    """
+    src_yml = workspace / "contracts" / source_name / "_source.yml"
+    text = src_yml.read_text()
+    text = text.replace(
+        "spec:\n  kind: sql\n",
+        "spec:\n  kind: sql\n" "  tables:\n    - customers\n    - orders\n    - attachments\n",
+    )
+    src_yml.write_text(text)
+
+
 @pytest.fixture(scope="module")
 def mssql_url() -> Iterator[str]:
     """Spin SQL Server 2022, run the seed, yield a mssql+pyodbc SQLAlchemy URL."""
@@ -79,16 +96,27 @@ def mssql_url() -> Iterator[str]:
 def test_sqlserver_bootstrap_extract_load(
     workspace: Path, cli_runner: CliRunner, mssql_url: str
 ) -> None:
-    from sqlalchemy.engine.url import make_url
+    from sqlalchemy.engine.url import URL, make_url
 
     parsed = make_url(mssql_url)
     user = parsed.username or ""
     password = parsed.password or ""
-    clean_url = parsed.set(username=None, password=None).render_as_string(hide_password=False)
+    # SQLAlchemy URL.set(username=None, ...) leaves the existing values in place;
+    # rebuild explicitly without userinfo to satisfy `das source add --type sql`,
+    # which rejects URLs containing credentials.
+    clean_url = URL.create(
+        drivername=parsed.drivername,
+        host=parsed.host,
+        port=parsed.port,
+        database=parsed.database,
+        query=parsed.query,
+    ).render_as_string(hide_password=False)
 
     cli_runner.invoke(app, ["init"])
     add = cli_runner.invoke(app, ["source", "add", "demo", "--type", "sql", "--url", clean_url])
     assert add.exit_code == 0, add.stdout + add.stderr
+
+    _scope_to_seed_tables(workspace, "demo")
 
     os.environ["DEMO__USERNAME"] = user
     os.environ["DEMO__PASSWORD"] = password
