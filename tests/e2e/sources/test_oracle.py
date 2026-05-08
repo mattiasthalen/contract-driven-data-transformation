@@ -159,6 +159,11 @@ def test_oracle_bootstrap_extract_load(
         ).fetchone()
         assert att is not None
         assert base64.b64decode(att[0]) == b"hello"
+
+        named = db.execute(
+            'SELECT COUNT(*) FROM "das__demo".customers WHERE name IS NOT NULL'
+        ).fetchone()
+        assert named is not None and named[0] == 3, named
     finally:
         db.close()
 
