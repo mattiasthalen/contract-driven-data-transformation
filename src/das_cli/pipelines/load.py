@@ -84,9 +84,16 @@ def _build_destination(target: TargetConfig) -> Any:
             credentials=creds,  # type: ignore[arg-type]
             enable_dataset_name_normalization=False,
         )
+    if name == "sqlalchemy":
+        # See ADR-0016: passthrough. The user supplies a SQLAlchemy URL via
+        # creds["url"]; dlt's sqlalchemy factory accepts the URL string.
+        return dlt.destinations.sqlalchemy(
+            credentials=creds.get("url"),  # type: ignore[arg-type]
+            enable_dataset_name_normalization=False,
+        )
     raise ValueError(
         f"Unsupported target.destination: {name!r}. "
-        f"Verified destinations: duckdb, ducklake, delta, postgres, mssql."
+        f"Verified destinations: duckdb, ducklake, delta, postgres, mssql, sqlalchemy."
     )
 
 
