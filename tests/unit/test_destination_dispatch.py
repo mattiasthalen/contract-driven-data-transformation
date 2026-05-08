@@ -37,7 +37,10 @@ def test_duckdb_dispatch_disables_dataset_name_normalization() -> None:
 
 def test_unknown_destination_raises_value_error() -> None:
     target = TargetConfig(destination="postgres", credentials={})
-    with pytest.raises(ValueError, match=r"Unsupported target\.destination"):
+    with pytest.raises(
+        ValueError,
+        match=r"Verified destinations: duckdb, ducklake, delta",
+    ):
         _build_destination(target)
 
 
@@ -95,3 +98,37 @@ def test_ducklake_dispatch_passes_duckdb_url_catalog_through() -> None:
     dest = _build_destination(target)
     creds = dest.config_params["credentials"]
     assert creds["catalog"] == "duckdb:///./other.ducklake"
+
+
+def test_delta_dispatch_returns_filesystem_destination() -> None:
+    target = TargetConfig(
+        destination="delta",
+        credentials={"bucket_url": "./das_delta"},
+    )
+    dest = _build_destination(target)
+    # Delta is implemented as a filesystem destination; table_format is set per-resource.
+    assert dest.destination_type == "dlt.destinations.filesystem"
+
+
+def test_delta_dispatch_forwards_bucket_url_verbatim() -> None:
+    target = TargetConfig(
+        destination="delta",
+        credentials={"bucket_url": "./custom_delta"},
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["bucket_url"] == "./custom_delta"
+
+
+def test_delta_dispatch_defaults_bucket_url_when_missing() -> None:
+    target = TargetConfig(destination="delta", credentials={})
+    dest = _build_destination(target)
+    assert dest.config_params["bucket_url"] == "./das_delta"
+
+
+def test_delta_dispatch_disables_dataset_name_normalization() -> None:
+    target = TargetConfig(
+        destination="delta",
+        credentials={"bucket_url": "./das_delta"},
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["enable_dataset_name_normalization"] is False
