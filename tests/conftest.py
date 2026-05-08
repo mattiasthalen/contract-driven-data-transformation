@@ -237,3 +237,116 @@ defaults:
 """
     )
     yield tmp_path
+
+
+@pytest.fixture(scope="module")
+def mssql_dest_url() -> Iterator[str]:
+    """Start a SQL Server 2022 container; yield a SQLAlchemy mssql+pyodbc URL.
+
+    Distinct from `tests/e2e/test_sqlserver.py:mssql_url` which is for the
+    source-side test (ADR-0018). The destination test does not seed any
+    tables — dlt creates them on first load.
+    """
+    pytest.importorskip("testcontainers.mssql")
+    try:
+        import pyodbc  # noqa: F401
+    except ImportError:
+        pytest.skip(
+            "pyodbc + Microsoft ODBC Driver 18 not installed; see "
+            "https://learn.microsoft.com/en-us/sql/connect/odbc/linux-mac/installing-the-microsoft-odbc-driver-for-sql-server"
+        )
+
+    from testcontainers.mssql import SqlServerContainer
+
+    container = SqlServerContainer()
+    container.start()
+    try:
+        host = container.get_container_host_ip()
+        port = container.get_exposed_port(1433)
+        user = container.SQLSERVER_USER if hasattr(container, "SQLSERVER_USER") else "sa"
+        password = (
+            container.password
+            if hasattr(container, "password")
+            else container.SQLSERVER_PASSWORD
+        )
+        url = (
+            f"mssql+pyodbc://{user}:{password}@{host}:{port}/master"
+            f"?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=no&TrustServerCertificate=yes"
+        )
+        yield url
+    finally:
+        container.stop()
+
+
+@pytest.fixture()
+def mssql_dest_workspace(
+    tmp_path: Path,
+    mssql_dest_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Path]:
+    """A das workspace whose target is the running SQL Server container.
+
+    The container is module-scoped, so we wipe any `das%` schemas left over
+    from prior tests in the same module. SQL Server requires schemas to be
+    empty before DROP SCHEMA, so we drop tables first.
+    """
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.engine.url import make_url
+
+    parsed = make_url(mssql_dest_url)
+
+    engine = create_engine(mssql_dest_url)
+    with engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT s.name AS schema_name, t.name AS table_name "
+                "FROM sys.schemas s LEFT JOIN sys.tables t ON t.schema_id = s.schema_id "
+                "WHERE s.name LIKE 'das%'"
+            )
+        ).fetchall()
+        schemas: set[str] = set()
+        for schema, table in rows:
+            schemas.add(schema)
+            if table is not None:
+                conn.execute(text(f'DROP TABLE [{schema}].[{table}]'))
+        for schema in schemas:
+            conn.execute(text(f'DROP SCHEMA [{schema}]'))
+    engine.dispose()
+
+    landing = tmp_path / "landing"
+    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: mssql
+  credentials:
+    host: {parsed.host}
+    port: {parsed.port}
+    database: {parsed.database}
+    username: {parsed.username}
+    password: {parsed.password}
+    driver: "ODBC Driver 18 for SQL Server"
+    encrypt: "no"
+    trust_server_certificate: "yes"
+
+landing:
+  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
+  credentials: {{}}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    yield tmp_path
