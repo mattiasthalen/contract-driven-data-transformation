@@ -44,16 +44,9 @@ jobs:
       - name: Install Microsoft ODBC Driver 18
         run: |
           set -euxo pipefail
-          cat /etc/os-release
-          . /etc/os-release
-          echo "OS=${ID} VERSION=${VERSION_ID}"
-          sudo install -d /etc/apt/keyrings
-          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o /tmp/ms.asc
-          # `gpg --batch` avoids "cannot open '/dev/tty'" when run via sudo in CI.
-          sudo gpg --batch --yes --dearmor -o /etc/apt/keyrings/microsoft.gpg /tmp/ms.asc
-          curl -fsSL "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/prod.list" -o /tmp/prod.list
-          sudo cp /tmp/prod.list /etc/apt/sources.list.d/mssql-release.list
-          cat /etc/apt/sources.list.d/mssql-release.list
+          # ubuntu-22.04 GitHub-hosted runners already have Microsoft's apt
+          # source configured. Adding our own source.list creates a Signed-By
+          # conflict and breaks `apt-get update`. Just install the packages.
           sudo apt-get update
           sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
       - run: uv run pytest -m e2e
