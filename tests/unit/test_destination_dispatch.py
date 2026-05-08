@@ -36,10 +36,10 @@ def test_duckdb_dispatch_disables_dataset_name_normalization() -> None:
 
 
 def test_unknown_destination_raises_value_error() -> None:
-    target = TargetConfig(destination="postgres", credentials={})
+    target = TargetConfig(destination="snowflake", credentials={})
     with pytest.raises(
         ValueError,
-        match=r"Unsupported target\.destination.*delta",
+        match=r"Unsupported target\.destination",
     ):
         _build_destination(target)
 
@@ -132,3 +132,53 @@ def test_delta_dispatch_disables_dataset_name_normalization() -> None:
     )
     dest = _build_destination(target)
     assert dest.config_params["enable_dataset_name_normalization"] is False
+
+
+def test_postgres_dispatch_returns_postgres_destination() -> None:
+    target = TargetConfig(
+        destination="postgres",
+        credentials={
+            "host": "localhost",
+            "port": 5432,
+            "database": "das",
+            "username": "u",
+            "password": "p",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.destination_type == "dlt.destinations.postgres"
+
+
+def test_postgres_dispatch_disables_dataset_name_normalization() -> None:
+    target = TargetConfig(
+        destination="postgres",
+        credentials={
+            "host": "h",
+            "port": 5432,
+            "database": "d",
+            "username": "u",
+            "password": "p",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["enable_dataset_name_normalization"] is False
+
+
+def test_postgres_dispatch_forwards_credentials_passthrough() -> None:
+    creds = {
+        "host": "db.example.com",
+        "port": 6432,
+        "database": "warehouse",
+        "username": "ingest",
+        "password": "s3cret",
+    }
+    target = TargetConfig(destination="postgres", credentials=creds)
+    dest = _build_destination(target)
+    forwarded = dest.config_params["credentials"]
+    # The dlt postgres factory accepts a dict and converts to ConnectionStringCredentials;
+    # asserting on the forwarded dict keeps the test independent of dlt's spec internals.
+    assert forwarded["host"] == "db.example.com"
+    assert forwarded["port"] == 6432
+    assert forwarded["database"] == "warehouse"
+    assert forwarded["username"] == "ingest"
+    assert forwarded["password"] == "s3cret"
