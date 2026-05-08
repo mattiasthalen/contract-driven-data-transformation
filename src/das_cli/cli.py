@@ -509,6 +509,11 @@ def contract_bootstrap(
             source_name=source,
             source_endpoint=scfg.endpoint,
         )
+    elif scfg.spec.kind == "sql":
+        # See ADR-0017.
+        from das_cli.bootstrap.sql import bootstrap_sql_contracts
+
+        loaded = bootstrap_sql_contracts(scfg, source_name=source)
     else:
         die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
         return

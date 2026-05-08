@@ -95,9 +95,12 @@ def _pick_cursor(props: list[OdcsProperty]) -> str | None:
 
 def _build_property(col: Column[Any]) -> OdcsProperty:
     logical, physical = _logical_for(col)
+    # SQLAlchemy reflection returns `quoted_name` (a str subclass) for col.name;
+    # PyYAML safe_dump can't represent it, so coerce to plain str.
+    col_name = str(col.name)
     return OdcsProperty(
-        name=snake_case(col.name),
-        physicalName=col.name,
+        name=snake_case(col_name),
+        physicalName=col_name,
         logicalType=logical,  # type: ignore[arg-type]
         physicalType=physical,
         required=not col.nullable,
@@ -112,12 +115,16 @@ def _build_contract(
     schema: str | None,
 ) -> LoadedContract:
     properties = [_build_property(c) for c in table.columns]
-    resource_name = snake_case(table.name)
+    # SQLAlchemy reflection returns `quoted_name` (a str subclass); coerce to
+    # plain str so PyYAML safe_dump can represent it on write.
+    table_name = str(table.name)
+    schema_name = str(schema) if schema is not None else None
+    resource_name = snake_case(table_name)
 
     custom_props: list[CustomProperty] = [
         CustomProperty(
             property="das.spec_ref",
-            value={"kind": "sql", "schema": schema, "table": table.name},
+            value={"kind": "sql", "schema": schema_name, "table": table_name},
         ),
     ]
     cursor = _pick_cursor(properties)
@@ -128,14 +135,14 @@ def _build_contract(
         apiVersion="v3.0.0",
         kind="DataContract",
         id=f"{source_name}.{resource_name}",
-        name=table.name,
+        name=table_name,
         version="0.1.0",
         status="draft",
-        info=OdcsInfo(title=table.name, owner="data-platform"),
+        info=OdcsInfo(title=table_name, owner="data-platform"),
         schema=[
             OdcsSchema(
                 name=resource_name,
-                physicalName=table.name,
+                physicalName=table_name,
                 physicalType="table",
                 properties=properties,
             )
