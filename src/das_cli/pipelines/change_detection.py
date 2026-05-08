@@ -46,10 +46,16 @@ def load_latest_hash(
     from dlt.destinations.exceptions import DatabaseUndefinedRelation
 
     pk_cols = ", ".join(f'"{c}"' for c in primary_key)
+    # See ADR-0019: portable subquery form, supported on every relational
+    # destination das-cli verifies (no QUALIFY — SQL Server / MySQL / SQLite
+    # don't support it).
     sql = f"""
-    SELECT {pk_cols}, _row_hash
-    FROM "{dataset}"."{table}"
-    QUALIFY ROW_NUMBER() OVER (PARTITION BY {pk_cols} ORDER BY _dlt_load_id DESC) = 1
+    SELECT {pk_cols}, _row_hash FROM (
+      SELECT {pk_cols}, _row_hash,
+             ROW_NUMBER() OVER (PARTITION BY {pk_cols} ORDER BY _dlt_load_id DESC) AS _das_rn
+        FROM "{dataset}"."{table}"
+    ) AS _das_latest
+    WHERE _das_rn = 1
     """
     try:
         with pipeline.sql_client() as client:
