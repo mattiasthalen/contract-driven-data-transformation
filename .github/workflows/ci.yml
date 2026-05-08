@@ -43,8 +43,13 @@ jobs:
       - run: uv sync
       - name: Install Microsoft ODBC Driver 18
         run: |
-          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft.gpg
-          echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/ubuntu/$(lsb_release -rs)/prod $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          set -euxo pipefail
+          . /etc/os-release
+          sudo install -d /etc/apt/keyrings
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
+            | sudo gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg
+          curl -fsSL "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/prod.list" \
+            | sudo tee /etc/apt/sources.list.d/mssql-release.list
           sudo apt-get update
           sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
       - run: uv run pytest -m e2e
