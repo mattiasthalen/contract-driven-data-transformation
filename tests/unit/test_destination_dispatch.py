@@ -39,7 +39,7 @@ def test_unknown_destination_raises_value_error() -> None:
     target = TargetConfig(destination="postgres", credentials={})
     with pytest.raises(
         ValueError,
-        match=r"Verified destinations: duckdb, ducklake, delta",
+        match=r"Unsupported target\.destination.*delta",
     ):
         _build_destination(target)
 
