@@ -151,3 +151,31 @@ contracts:
     result = cli_runner.invoke(app, ["doctor"])
     assert result.exit_code == 4
     assert "credentials.bucket_url" in result.output
+
+
+def test_doctor_flags_unparseable_sql_endpoint(workspace: Path, cli_runner: CliRunner) -> None:
+    cli_runner.invoke(app, ["init"])
+    src_dir = workspace / "contracts" / "demo"
+    src_dir.mkdir(parents=True)
+    (src_dir / "_source.yml").write_text(
+        "type: sql\n" "endpoint: not-a-url\n" "spec:\n  kind: sql\n" "auth:\n  type: none\n"
+    )
+    result = cli_runner.invoke(app, ["doctor"])
+    # exit code 6 == DOCTOR_FAILURE per src/das_cli/exit_codes.py
+    assert result.exit_code != 0
+    assert "demo" in (result.stdout + result.stderr)
+    assert "endpoint" in (result.stdout + result.stderr).lower()
+
+
+def test_doctor_passes_for_valid_sqlite_url(workspace: Path, cli_runner: CliRunner) -> None:
+    cli_runner.invoke(app, ["init"])
+    src_dir = workspace / "contracts" / "demo"
+    src_dir.mkdir(parents=True)
+    (src_dir / "_source.yml").write_text(
+        f"type: sql\n"
+        f"endpoint: sqlite:///{workspace / 'demo.sqlite'}\n"
+        f"spec:\n  kind: sql\n"
+        f"auth:\n  type: none\n"
+    )
+    result = cli_runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0, result.stdout + result.stderr

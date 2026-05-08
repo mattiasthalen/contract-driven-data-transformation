@@ -53,6 +53,39 @@ def run_doctor(das_yaml_path: Path | str) -> list[DoctorIssue]:
             issues.append(DoctorIssue(f"source/{src.name}", f"_source.yml invalid: {e}"))
             continue
 
+        if scfg.type == "sql":
+            # See ADR-0018: lightweight URL + driver-importability check.
+            from sqlalchemy.engine.url import make_url
+
+            try:
+                url = make_url(scfg.endpoint)
+            except Exception as e:
+                issues.append(
+                    DoctorIssue(
+                        f"source/{src.name}",
+                        f"sql endpoint URL did not parse: {e}",
+                    )
+                )
+                continue
+            try:
+                url.get_dialect().import_dbapi()
+            except ImportError as e:
+                issues.append(
+                    DoctorIssue(
+                        f"source/{src.name}",
+                        f"sql driver for dialect '{url.drivername}' not importable: {e}",
+                    )
+                )
+            except Exception as e:
+                # Some dialects validate further on dbapi() (e.g., odbc driver string).
+                issues.append(
+                    DoctorIssue(
+                        f"source/{src.name}",
+                        f"sql driver for dialect '{url.drivername}' check failed: {e}",
+                    )
+                )
+            continue
+
         spec_url = scfg.spec.metadata_url or scfg.spec.swagger_url
         if spec_url:
             try:

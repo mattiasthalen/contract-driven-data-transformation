@@ -33,7 +33,7 @@ jobs:
 
   e2e:
     if: github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'e2e')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
@@ -41,4 +41,12 @@ jobs:
           enable-cache: true
       - run: uv python install 3.12
       - run: uv sync
+      - name: Install Microsoft ODBC Driver 18
+        run: |
+          set -euxo pipefail
+          # ubuntu-22.04 GitHub-hosted runners already have Microsoft's apt
+          # source configured. Adding our own source.list creates a Signed-By
+          # conflict and breaks `apt-get update`. Just install the packages.
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
       - run: uv run pytest -m e2e

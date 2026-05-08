@@ -24,3 +24,4 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0015 | Extend OpenAPI bootstrap to walk `paths` | Accepted |
 | 0016 | Destination dispatch and pipeline-driven reads | Accepted |
 | 0017 | Delta destination via filesystem alias | Accepted |
+| 0018 | SQL source via SQLAlchemy reflection | Accepted |

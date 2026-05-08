@@ -246,6 +246,18 @@ def _append_source_env_block(env_path: Path, name: str, auth_type: str) -> str:
 
 def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) -> str:
     prefix = _source_env_prefix(name)
+
+    if source_type == "sql":
+        # See ADR-0018: SQL credentials live in the URL via env_var(); auth block is no-op.
+        templated = _inject_env_var_userinfo(url, prefix)
+        return (
+            f"type: sql\n"
+            f'endpoint: "{templated}"\n'
+            f"spec:\n  kind: sql\n"
+            f"auth:\n  type: none\n"
+            f"ownership:\n  team: data-platform\n"
+        )
+
     auth_block = "  type: none"
     if auth_type == "bearer":
         auth_block = f"  type: bearer\n  token: \"{{{{ env_var('{prefix}__TOKEN') }}}}\""
@@ -275,6 +287,35 @@ def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) 
     )
 
 
+def _inject_env_var_userinfo(url: str, prefix: str) -> str:
+    """Insert env_var('<PREFIX>__USERNAME'):env_var('<PREFIX>__PASSWORD') into a SQLAlchemy URL.
+
+    The input URL must NOT already contain userinfo. `_validate_sql_url` enforces
+    this contract before this helper is called.
+    """
+    scheme, _, rest = url.partition("://")
+    user = f"{{{{ env_var('{prefix}__USERNAME') }}}}"
+    pw = f"{{{{ env_var('{prefix}__PASSWORD') }}}}"
+    return f"{scheme}://{user}:{pw}@{rest}"
+
+
+def _validate_sql_url(url: str) -> str | None:
+    """Return None if the URL is OK, else an error message describing the problem.
+
+    The URL must contain `://` and must NOT contain userinfo (`user:pass@host`).
+    """
+    if "://" not in url:
+        return "SQL --url must be a SQLAlchemy URL with `<dialect>://<host>...` shape."
+    _, _, rest = url.partition("://")
+    host_part = rest.split("/", 1)[0]
+    if "@" in host_part:
+        return (
+            "SQLAlchemy URLs in --url must not contain credentials; das will "
+            "template them via env_var. Set credentials in .env after `source add`."
+        )
+    return None
+
+
 @source_app.command("add")
 def source_add(
     name: Annotated[str, typer.Argument(help="Source name (becomes contracts/<name>/).")],
@@ -295,11 +336,22 @@ def source_add(
     if auth not in _VALID_AUTH_TYPES:
         die(f"Unknown --auth '{auth}'. Choose from: {sorted(_VALID_AUTH_TYPES)}", code=USAGE)
 
+    if type_ == "sql":
+        if auth != "none":
+            die(
+                "--auth is not used for sql sources; credentials are templated "
+                "into the endpoint URL.",
+                code=USAGE,
+            )
+        url_err = _validate_sql_url(url)
+        if url_err is not None:
+            die(url_err, code=USAGE)
+
     src_dir = Path("contracts") / name
     if src_dir.exists():
         die(f"Source already exists at {src_dir}", code=GENERIC)
 
-    if auth != "none" and not _source_env_prefix(name):
+    if (auth != "none" or type_ == "sql") and not _source_env_prefix(name):
         die(
             f"Source name '{name}' has no alphanumeric characters; "
             "cannot derive an env-var prefix.",
@@ -311,7 +363,9 @@ def source_add(
     info(f"wrote {src_dir}/_source.yml")
 
     env_path = Path(".env")
-    status = _append_source_env_block(env_path, name, auth)
+    # SQL sources always need username/password env entries; reuse the basic-auth shape.
+    effective_auth_for_env = "basic" if type_ == "sql" else auth
+    status = _append_source_env_block(env_path, name, effective_auth_for_env)
     if status == "wrote":
         info(f"wrote {env_path}")
     elif status == "appended":
@@ -509,6 +563,11 @@ def contract_bootstrap(
             source_name=source,
             source_endpoint=scfg.endpoint,
         )
+    elif scfg.spec.kind == "sql":
+        # See ADR-0018.
+        from das_cli.bootstrap.sql import bootstrap_sql_contracts
+
+        loaded = bootstrap_sql_contracts(scfg, source_name=source)
     else:
         die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
         return
