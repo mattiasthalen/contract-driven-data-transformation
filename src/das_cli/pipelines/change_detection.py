@@ -1,4 +1,7 @@
-"""Per-PK change-detection filter. See ADR-0004 (filter), ADR-0016 (read path), ADR-0017 (portable SQL)."""
+"""Per-PK change-detection filter.
+
+See ADR-0004 (filter), ADR-0016 (read path), ADR-0017 (portable SQL).
+"""
 
 from __future__ import annotations
 

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from typer.testing import CliRunner
@@ -89,6 +90,127 @@ def ducklake_reader_pipeline(
                 "catalog": f"duckdb:///{workspace / 'test.ducklake'}",
                 "storage": str(workspace / "ducklake_data"),
             },
+            enable_dataset_name_normalization=False,
+        ),
+        pipelines_dir=str(workspace / ".dlt" / pipeline_name),
+    )
+
+
+@pytest.fixture(scope="session")
+def _mssql_container() -> Iterator[Any]:
+    """Session-scoped MSSQL container. See ADR-0017.
+
+    Skips cleanly when Docker, testcontainers, pyodbc, or msodbcsql18
+    is unavailable — contributors who don't run mssql tests are unaffected.
+    """
+    try:
+        import pyodbc
+    except ImportError:
+        pytest.skip("pyodbc not installed")
+    if not any("ODBC Driver 1" in d for d in pyodbc.drivers()):
+        pytest.skip("Microsoft ODBC Driver 17/18 for SQL Server not installed")
+    try:
+        from testcontainers.mssql import SqlServerContainer
+    except ImportError:
+        pytest.skip("testcontainers[mssql] not installed")
+
+    container = SqlServerContainer("mcr.microsoft.com/mssql/server:2022-latest")
+    try:
+        container.start()
+    except Exception as exc:  # — Docker daemon down, network failure, etc.
+        pytest.skip(f"could not start MSSQL container: {exc}")
+    try:
+        yield container
+    finally:
+        container.stop()
+
+
+@pytest.fixture()
+def mssql_workspace(
+    _mssql_container: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Path]:
+    """A das workspace targeting a fresh database in the session MSSQL container."""
+    import pyodbc
+
+    host = _mssql_container.get_container_host_ip()
+    port = int(_mssql_container.get_exposed_port(1433))
+    sa_pass = _mssql_container.password
+    db_name = f"das_test_{uuid.uuid4().hex[:8]}"
+
+    admin_dsn = (
+        f"DRIVER={{ODBC Driver 18 for SQL Server}};SERVER={host},{port};"
+        f"UID=SA;PWD={sa_pass};Encrypt=yes;TrustServerCertificate=yes"
+    )
+    conn = pyodbc.connect(admin_dsn, autocommit=True)
+    try:
+        conn.execute(f"CREATE DATABASE [{db_name}]")
+    finally:
+        conn.close()
+
+    landing = tmp_path / "landing"
+    monkeypatch.setenv("DAS_LANDING_URL", str(landing))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: mssql
+  credentials:
+    drivername: mssql
+    host: {host}
+    port: {port}
+    database: {db_name}
+    username: SA
+    password: {sa_pass}
+    query:
+      driver: "ODBC Driver 18 for SQL Server"
+      TrustServerCertificate: "yes"
+
+landing:
+  bucket_url: "{{{{ env_var('DAS_LANDING_URL', './landing') }}}}"
+  credentials: {{}}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    try:
+        yield tmp_path
+    finally:
+        admin = pyodbc.connect(admin_dsn, autocommit=True)
+        try:
+            admin.execute(f"ALTER DATABASE [{db_name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE")
+            admin.execute(f"DROP DATABASE [{db_name}]")
+        finally:
+            admin.close()
+
+
+def mssql_reader_pipeline(
+    workspace: Path,
+    *,
+    pipeline_name: str = "das_load_read",
+) -> dlt.Pipeline:
+    """A reader dlt pipeline pointed at the workspace's MSSQL database. See ADR-0017."""
+    import dlt
+    import yaml
+
+    cfg = yaml.safe_load((workspace / "das.yaml").read_text())
+    return dlt.pipeline(
+        pipeline_name=pipeline_name,
+        destination=dlt.destinations.mssql(
+            credentials=cfg["target"]["credentials"],
             enable_dataset_name_normalization=False,
         ),
         pipelines_dir=str(workspace / ".dlt" / pipeline_name),
