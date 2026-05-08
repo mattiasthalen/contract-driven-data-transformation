@@ -235,3 +235,30 @@ def test_mssql_dispatch_forwards_credentials_passthrough() -> None:
     assert forwarded["username"] == "sa"
     assert forwarded["password"] == "s3cret"
     assert forwarded["driver"] == "ODBC Driver 18 for SQL Server"
+
+
+def test_sqlalchemy_dispatch_returns_sqlalchemy_destination() -> None:
+    target = TargetConfig(
+        destination="sqlalchemy",
+        credentials={"url": "sqlite:///./das.db"},
+    )
+    dest = _build_destination(target)
+    assert dest.destination_type == "dlt.destinations.sqlalchemy"
+
+
+def test_sqlalchemy_dispatch_disables_dataset_name_normalization() -> None:
+    target = TargetConfig(
+        destination="sqlalchemy",
+        credentials={"url": "sqlite:///./das.db"},
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["enable_dataset_name_normalization"] is False
+
+
+def test_sqlalchemy_dispatch_forwards_url_to_credentials() -> None:
+    target = TargetConfig(
+        destination="sqlalchemy",
+        credentials={"url": "mysql+pymysql://u:p@h:3306/db"},
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["credentials"] == "mysql+pymysql://u:p@h:3306/db"
