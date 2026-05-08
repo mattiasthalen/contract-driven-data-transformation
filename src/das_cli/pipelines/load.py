@@ -72,9 +72,15 @@ def _build_destination(target: TargetConfig) -> Any:
             bucket_url=bucket_url,
             enable_dataset_name_normalization=False,
         )
+    if name == "postgres":
+        # See ADR-0016: passthrough creds, no field-name translation.
+        return dlt.destinations.postgres(
+            credentials=creds,  # type: ignore[arg-type]
+            enable_dataset_name_normalization=False,
+        )
     raise ValueError(
         f"Unsupported target.destination: {name!r}. "
-        f"Verified destinations: duckdb, ducklake, delta."
+        f"Verified destinations: duckdb, ducklake, delta, postgres."
     )
 
 
