@@ -86,9 +86,14 @@ def test_northwind_bootstrap_extract_load(workspace: Path, cli_runner: CliRunner
     try:
         row = db.execute('SELECT COUNT(*) FROM "das__northwind".customer_dtos').fetchone()
         count = row[0] if row is not None else 0
+        keyed_row = db.execute(
+            'SELECT COUNT(*) FROM "das__northwind".customer_dtos ' "WHERE customer_id IS NOT NULL"
+        ).fetchone()
+        keyed = keyed_row[0] if keyed_row is not None else 0
     finally:
         db.close()
-    assert count >= 1
+    assert 1 <= count <= 5, f"row count {count} outside (0, --limit=5]"
+    assert keyed >= 1, "expected at least one customer_dto with a non-null customer_id"
 
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:

@@ -6,9 +6,7 @@ from das_cli.cli import app
 from tests.conftest import ducklake_reader_pipeline
 
 
-def test_adventureworks_ducklake_bootstrap_extract_load(
-    ducklake_workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_ducklake_bootstrap_extract_load(ducklake_workspace: Path, cli_runner: CliRunner) -> None:
     # Note: NO `cli_runner.invoke(app, ["init"])` — ducklake_workspace already
     # writes a custom das.yaml. `init` would overwrite it without --force.
     cli_runner.invoke(
@@ -49,7 +47,13 @@ def test_adventureworks_ducklake_bootstrap_extract_load(
         rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
         assert rows is not None
         count = rows[0][0]
-        assert count >= 1, "expected at least one product row"
+        named_rows = c.execute_sql(
+            'SELECT COUNT(*) FROM "das__adventureworks".products WHERE name IS NOT NULL'
+        )
+        assert named_rows is not None
+        named = named_rows[0][0]
+        assert 1 <= count <= 10, f"row count {count} outside (0, --limit=10]"
+        assert named >= 1, "expected at least one product with a non-null name"
         rows = c.execute_sql(
             'SELECT COUNT(*) FROM "das__adventureworks".products '
             "WHERE _extracted_at IS NULL OR _extracted_on IS NULL "

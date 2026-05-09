@@ -100,28 +100,36 @@ After `das ingest`:
 das-cli is built on [dlt](https://dlthub.com/), so in principle any dlt
 [source](https://dlthub.com/docs/dlt-ecosystem/verified-sources) or
 [destination](https://dlthub.com/docs/dlt-ecosystem/destinations) should
-work. Only the combinations below are exercised by the test suite — that's
-what "verified" means here.
+work. The e2e suite verifies *edges*, not the full matrix: each source is
+exercised against DuckDB, and each destination is exercised against
+AdventureWorks (OData). A row below means the corresponding edge has an
+end-to-end test against a real instance.
 
-### Verified
+### Verified sources (against DuckDB)
 
-| Source              | Destination | Notes                                                  |
-|---------------------|-------------|--------------------------------------------------------|
-| OData v2 / v4       | DuckDB      | OData metadata bootstrap (ADR-0006)                    |
-| OpenAPI / REST      | DuckDB      | Per-resource `das.endpoint` (ADR-0014, 0015)           |
-| OData v2 / v4       | DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
-| OpenAPI / REST      | DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
-| OData v2 / v4       | Delta       | Local Delta tables on filesystem (ADR-0017)            |
-| OpenAPI / REST      | Delta       | Local Delta tables on filesystem (ADR-0017)            |
-| Oracle (oracledb)   | DuckDB      | SQLAlchemy reflection (ADR-0018); Oracle Free          |
-| SQL Server (pyodbc) | DuckDB      | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
+| Source              | Notes                                                  |
+|---------------------|--------------------------------------------------------|
+| OData v2 / v4       | OData metadata bootstrap (ADR-0006)                    |
+| OpenAPI / REST      | Per-resource `das.endpoint` (ADR-0014, 0015)           |
+| Oracle (oracledb)   | SQLAlchemy reflection (ADR-0018); Oracle Free          |
+| SQL Server (pyodbc) | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
+
+### Verified destinations (against OData / AdventureWorks)
+
+| Destination | Notes                                                  |
+|-------------|--------------------------------------------------------|
+| DuckDB      | Default; in-process, no container                      |
+| DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
+| Delta       | Local Delta tables on filesystem (ADR-0017)            |
 
 ### Want a combination verified?
 
 [Open an issue](https://github.com/mattiasthalen/das-cli/issues/new)
-describing the source and destination you'd like to use. Verified means
-there's an end-to-end test against a real instance — happy to add more as
-people land on them.
+describing the source or destination you'd like to use. "Verified" means
+there's an end-to-end edge test against a real instance — source verified
+against DuckDB, or destination verified against OData. We don't fan out the
+full N×M matrix; if you need a specific (source, destination) pair
+exercised, file an issue and we'll discuss whether it warrants its own test.
 
 ## Development
 

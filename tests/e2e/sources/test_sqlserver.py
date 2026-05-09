@@ -65,7 +65,7 @@ def mssql_url() -> Iterator[str]:
 
     from testcontainers.mssql import SqlServerContainer
 
-    seed_sql = (Path(__file__).parent / "fixtures" / "sql_seed_sqlserver.sql").read_text()
+    seed_sql = (Path(__file__).parent.parent / "fixtures" / "sql_seed_sqlserver.sql").read_text()
 
     container = SqlServerContainer()
     container.start()
@@ -146,5 +146,10 @@ def test_sqlserver_bootstrap_extract_load(
         ).fetchone()
         assert att is not None
         assert base64.b64decode(att[0]) == b"hello"
+
+        named = db.execute(
+            'SELECT COUNT(*) FROM "das__demo".customers WHERE name IS NOT NULL'
+        ).fetchone()
+        assert named is not None and named[0] == 3, named
     finally:
         db.close()

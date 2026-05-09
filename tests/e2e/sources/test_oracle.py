@@ -73,7 +73,7 @@ def oracle_url() -> Iterator[str]:
     pytest.importorskip("testcontainers.oracle")
     from testcontainers.oracle import OracleDbContainer
 
-    seed_sql = (Path(__file__).parent / "fixtures" / "sql_seed_oracle.sql").read_text()
+    seed_sql = (Path(__file__).parent.parent / "fixtures" / "sql_seed_oracle.sql").read_text()
 
     container = OracleDbContainer("gvenzl/oracle-free:slim-faststart")
     container.with_env("APP_USER", _ORACLE_APP_USER)
@@ -159,6 +159,11 @@ def test_oracle_bootstrap_extract_load(
         ).fetchone()
         assert att is not None
         assert base64.b64decode(att[0]) == b"hello"
+
+        named = db.execute(
+            'SELECT COUNT(*) FROM "das__demo".customers WHERE name IS NOT NULL'
+        ).fetchone()
+        assert named is not None and named[0] == 3, named
     finally:
         db.close()
 
