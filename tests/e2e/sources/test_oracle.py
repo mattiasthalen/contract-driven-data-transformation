@@ -73,7 +73,7 @@ def oracle_url() -> Iterator[str]:
     pytest.importorskip("testcontainers.oracle")
     from testcontainers.oracle import OracleDbContainer
 
-    seed_sql = (Path(__file__).parent / "fixtures" / "sql_seed_oracle.sql").read_text()
+    seed_sql = (Path(__file__).parent.parent / "fixtures" / "sql_seed_oracle.sql").read_text()
 
     container = OracleDbContainer("gvenzl/oracle-free:slim-faststart")
     container.with_env("APP_USER", _ORACLE_APP_USER)

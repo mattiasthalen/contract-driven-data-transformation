@@ -65,7 +65,7 @@ def mssql_url() -> Iterator[str]:
 
     from testcontainers.mssql import SqlServerContainer
 
-    seed_sql = (Path(__file__).parent / "fixtures" / "sql_seed_sqlserver.sql").read_text()
+    seed_sql = (Path(__file__).parent.parent / "fixtures" / "sql_seed_sqlserver.sql").read_text()
 
     container = SqlServerContainer()
     container.start()
