@@ -1,8 +1,16 @@
+"""Unit tests for schema_factory helpers and column mapping."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
 import pytest
 
-from das_cli.contracts.odcs import OdcsContract
+from das_cli.contracts.odcs import OdcsContract, OdcsProperty
 from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
+    coerce_decimal,
+    is_decimal_column,
     primary_keys_for,
 )
 
@@ -112,3 +120,58 @@ def test_unknown_decimal_format_raises() -> None:
     c = make_contract([{"name": "x", "logicalType": "number", "physicalType": "decimal(bad)"}])
     with pytest.raises(ValueError):
         build_dlt_columns(c)
+
+
+# ---------------------------------------------------------------------------
+# Helpers: is_decimal_column, coerce_decimal
+# ---------------------------------------------------------------------------
+
+
+def _prop(**kw: object) -> OdcsProperty:
+    base = {
+        "name": "amount",
+        "logicalType": "number",
+        "physicalType": "decimal(12,2)",
+        "required": False,
+        "primaryKey": False,
+    }
+    base.update(kw)
+    return OdcsProperty.model_validate(base)
+
+
+def test_coerce_decimal_passes_through_none() -> None:
+    assert coerce_decimal(None) is None
+
+
+def test_coerce_decimal_returns_existing_decimal_unchanged() -> None:
+    d = Decimal("1234.56")
+    assert coerce_decimal(d) is d
+
+
+def test_coerce_decimal_parses_string() -> None:
+    assert coerce_decimal("1234.56") == Decimal("1234.56")
+
+
+def test_coerce_decimal_parses_int() -> None:
+    assert coerce_decimal(42) == Decimal("42")
+
+
+def test_coerce_decimal_parses_float_via_str_avoiding_binary_artefacts() -> None:
+    # str(0.1) == "0.1" — Decimal(0.1) would yield 0.10000000000000000555...
+    assert coerce_decimal(0.1) == Decimal("0.1")
+
+
+def test_is_decimal_column_true_for_number_logical_with_decimal_physical() -> None:
+    assert is_decimal_column(_prop()) is True
+
+
+def test_is_decimal_column_false_for_other_logical_types() -> None:
+    assert is_decimal_column(_prop(logicalType="string", physicalType="varchar(10)")) is False
+
+
+def test_is_decimal_column_false_for_double_physical() -> None:
+    assert is_decimal_column(_prop(physicalType="double")) is False
+
+
+def test_is_decimal_column_false_when_physical_type_missing() -> None:
+    assert is_decimal_column(_prop(physicalType=None)) is False

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Any
 
 from das_cli.contracts.odcs import LogicalType, OdcsContract, OdcsProperty
@@ -27,6 +28,34 @@ _LOGICAL_TO_DLT: dict[LogicalType, str] = {
 }
 
 _DECIMAL_RE = re.compile(r"^\s*decimal\(\s*(\d+)\s*,\s*(\d+)\s*\)\s*$", re.IGNORECASE)
+
+
+def is_decimal_column(prop: OdcsProperty) -> bool:
+    """Return True if `prop` is a fixed-precision decimal column.
+
+    A column qualifies when its ODCS `logicalType` is `number` AND its
+    `physicalType` matches `decimal(p,s)`. See ADR-0018 (Consequences).
+    """
+    if prop.logicalType != "number":
+        return False
+    pt = prop.physicalType
+    if pt is None:
+        return False
+    return _DECIMAL_RE.match(pt) is not None
+
+
+def coerce_decimal(value: object) -> Decimal | None:
+    """Coerce a value into `Decimal`, preserving `None`.
+
+    Accepts `str | int | float | Decimal | None`. Uses `str(value)` for the
+    `float` case to avoid binary-precision artefacts (e.g. `Decimal(0.1)` yields
+    `0.10000000000000000555...`). See ADR-0018 (Consequences).
+    """
+    if value is None:
+        return None
+    if isinstance(value, Decimal):
+        return value
+    return Decimal(str(value))
 
 
 def _column_hint(prop: OdcsProperty) -> dict[str, Any]:
