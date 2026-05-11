@@ -640,7 +640,16 @@ def extract(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
-    full: Annotated[bool, typer.Option("--full", help="Ignore cursor; full reload.")] = False,
+    full: Annotated[
+        bool,
+        typer.Option(
+            "--full",
+            help=(
+                "Reset dlt cursor state so the next extract re-reads the "
+                "source from the beginning. Landing files are preserved."
+            ),
+        ),
+    ] = False,
     limit: Annotated[int | None, typer.Option("--limit")] = None,
 ) -> None:
     """P1: pull raw data into ./landing/."""
@@ -668,12 +677,12 @@ def extract(
 
     only = list(resource) if resource else None
     if full:
-        import shutil
+        # See ADR-0019: --full resets dlt cursor state on both sides; landing
+        # table data is preserved (append-only per ADR-0002).
+        from das_cli.pipelines.extract import reset_extract_state
 
         for s in target_sources:
-            state_dir = Path(".dlt/pipelines") / f"das_extract__{s}"
-            if state_dir.exists():
-                shutil.rmtree(state_dir)
+            reset_extract_state(s, config_path)
 
     quiet = bool(ctx.obj.get("quiet", False)) if ctx.obj else False
     verbose = bool(ctx.obj.get("verbose", False)) if ctx.obj else False

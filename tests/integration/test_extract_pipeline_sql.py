@@ -214,7 +214,9 @@ def test_sql_extract_decimal_with_scale_round_trips(
     ]
 
 
-def test_sql_extract_full_flag_replays_everything(workspace: Path, cli_runner: CliRunner) -> None:
+def test_sql_extract_full_resets_cursor_and_replays_source(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
     db = workspace / "demo.sqlite"
     _seed_sqlite(
         db,
@@ -245,10 +247,11 @@ def test_sql_extract_full_flag_replays_everything(workspace: Path, cli_runner: C
     assert second.exit_code == 0, second.stdout + second.stderr
 
     blobs = _read_jsonl(workspace / "landing" / "demo" / "customers")
-    # --full ignores cursor state; the second run must re-emit both rows.
-    counts: dict[str, int] = {}
+    by_load: dict[str, set[int]] = {}
     for r in blobs:
         load = r.get("_dlt_load_id", "?")
-        counts[load] = counts.get(load, 0) + 1
-    # We expect at least 2 load_ids, and at least one with 2 rows (the --full one).
-    assert any(c == 2 for c in counts.values()), counts
+        by_load.setdefault(load, set()).add(r["_data"]["customer_id"])
+    loads_in_order = [by_load[k] for k in sorted(by_load)]
+    assert len(loads_in_order) >= 2, by_load
+    assert loads_in_order[0] == {1, 2}
+    assert loads_in_order[1] == {1, 2}
