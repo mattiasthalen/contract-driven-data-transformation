@@ -369,3 +369,57 @@ def test_load_plain_mode_emits_per_resource_lines(
     out = capsys.readouterr().out
     assert "products: started" in out
     assert "products: 2 rows" in out
+
+
+def test_load_full_replaces_destination_table(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    """`load --full` rebuilds the destination table from all landing files."""
+    _setup_workspace(workspace, cli_runner)
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 1, "Name": "A"}],
+        extracted_on="2026-05-01",
+        load_id="1700000000",
+    )
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 2, "Name": "B"}],
+        extracted_on="2026-05-02",
+        load_id="1700000100",
+    )
+
+    # Incremental load first — both rows land via the standard path.
+    first = cli_runner.invoke(app, ["load", "x"])
+    assert first.exit_code == 0, first.output
+
+    # Insert an out-of-band marker row directly into the destination so we can
+    # detect whether the table was truncated by --full.
+    conn = duckdb.connect(str(workspace / "test.duckdb"))
+    try:
+        conn.execute(
+            'INSERT INTO "das__x".products '
+            "(product_id, name, _row_hash, "
+            "_extracted_at, _extracted_on, _loaded_at, _loaded_on, "
+            "_dlt_load_id, _dlt_id) VALUES "
+            "(999, 'MARKER', 'sentinel', "
+            "TIMESTAMP '2026-05-01 00:00:00', DATE '2026-05-01', "
+            "TIMESTAMP '2026-05-01 00:00:00', DATE '2026-05-01', "
+            "'marker', 'marker-id')"
+        )
+    finally:
+        conn.close()
+
+    # --full should drop+rebuild from landing — the marker must disappear.
+    second = cli_runner.invoke(app, ["load", "x", "--full"])
+    assert second.exit_code == 0, second.output
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        rows = conn.execute(
+            'SELECT product_id, name FROM "das__x".products ORDER BY product_id'
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert rows == [(1, "A"), (2, "B")], rows

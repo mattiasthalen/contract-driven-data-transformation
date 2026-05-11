@@ -741,6 +741,16 @@ def load(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
+    full: Annotated[
+        bool,
+        typer.Option(
+            "--full",
+            help=(
+                "Replace the destination table by replaying all landing files. "
+                "Bypasses change detection."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """P2: load ./landing/ → warehouse with contract enforcement."""
     import sys
@@ -798,6 +808,7 @@ def load(
                 only_resources=only,
                 progress_handle=None,
                 dlt_progress=dlt_progress,
+                full=full,
             )
         else:
             with progress(totals, mode=mode) as h:
@@ -807,6 +818,7 @@ def load(
                     only_resources=only,
                     progress_handle=h,
                     dlt_progress=dlt_progress,
+                    full=full,
                 )
     except Exception as e:
         from das_cli.output import warn
