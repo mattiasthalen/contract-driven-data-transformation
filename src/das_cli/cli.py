@@ -640,7 +640,16 @@ def extract(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
-    full: Annotated[bool, typer.Option("--full", help="Ignore cursor; full reload.")] = False,
+    full: Annotated[
+        bool,
+        typer.Option(
+            "--full",
+            help=(
+                "Reset dlt cursor state so the next extract re-reads the "
+                "source from the beginning. Landing files are preserved."
+            ),
+        ),
+    ] = False,
     limit: Annotated[int | None, typer.Option("--limit")] = None,
 ) -> None:
     """P1: pull raw data into ./landing/."""
@@ -668,12 +677,12 @@ def extract(
 
     only = list(resource) if resource else None
     if full:
-        import shutil
+        # See ADR-0019: --full resets dlt cursor state on both sides; landing
+        # table data is preserved (append-only per ADR-0002).
+        from das_cli.pipelines.extract import reset_extract_state
 
         for s in target_sources:
-            state_dir = Path(".dlt/pipelines") / f"das_extract__{s}"
-            if state_dir.exists():
-                shutil.rmtree(state_dir)
+            reset_extract_state(s, config_path)
 
     quiet = bool(ctx.obj.get("quiet", False)) if ctx.obj else False
     verbose = bool(ctx.obj.get("verbose", False)) if ctx.obj else False
@@ -732,6 +741,16 @@ def load(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
+    full: Annotated[
+        bool,
+        typer.Option(
+            "--full",
+            help=(
+                "Replace the destination table by replaying all landing files. "
+                "Bypasses change detection."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """P2: load ./landing/ → warehouse with contract enforcement."""
     import sys
@@ -789,6 +808,7 @@ def load(
                 only_resources=only,
                 progress_handle=None,
                 dlt_progress=dlt_progress,
+                full=full,
             )
         else:
             with progress(totals, mode=mode) as h:
@@ -798,6 +818,7 @@ def load(
                     only_resources=only,
                     progress_handle=h,
                     dlt_progress=dlt_progress,
+                    full=full,
                 )
     except Exception as e:
         from das_cli.output import warn
@@ -814,25 +835,40 @@ def ingest(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
-    full: Annotated[bool, typer.Option("--full", help="Ignore cursor; full reload.")] = False,
+    extract_full: Annotated[
+        bool,
+        typer.Option(
+            "--extract-full",
+            help="Forward --full to the extract phase (reset dlt cursor state).",
+        ),
+    ] = False,
+    load_full: Annotated[
+        bool,
+        typer.Option(
+            "--load-full",
+            help="Forward --full to the load phase (replace destination table).",
+        ),
+    ] = False,
     limit: Annotated[int | None, typer.Option("--limit")] = None,
 ) -> None:
-    """Run extract followed by load. Exit code = worst of the two."""
+    """Run extract followed by load. Exit code = worst of the two.
+
+    See ADR-0019: --full splits into source-side (--extract-full) and
+    destination-side (--load-full) reset; no composite --full on ingest.
+    """
     from das_cli.exit_codes import OK
     from das_cli.output import header, success
 
     header("ingest", source or "all sources")
 
-    # Forward to extract first.
     try:
-        extract(ctx=ctx, source=source, resource=resource, full=full, limit=limit)
+        extract(ctx=ctx, source=source, resource=resource, full=extract_full, limit=limit)
     except typer.Exit as e:
         if e.exit_code != OK:
             raise typer.Exit(code=e.exit_code) from None
 
-    # Then load.
     try:
-        load(ctx=ctx, source=source, resource=resource)
+        load(ctx=ctx, source=source, resource=resource, full=load_full)
     except typer.Exit as e:
         if e.exit_code != OK:
             raise typer.Exit(code=e.exit_code) from None

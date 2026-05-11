@@ -96,3 +96,12 @@ need the same.
 - E2E coverage requires Docker + driver wheels (`oracledb`, `pyodbc` +
   ODBC Driver 18). The default `pytest` invocation (without `-m e2e`)
   does not need any of that.
+- `decimal(p,s)` columns round-trip losslessly through P1 → landing → P2.
+  Drivers (`oracledb`, `pyodbc`, etc.) return `decimal.Decimal`; dlt's JSON
+  encoder writes it as a quoted string in landing JSONL; P2's projection
+  (`pipelines/load.py::_project_record`) parses the string back into
+  `Decimal` for columns whose contract declares `logicalType: number` with
+  `physicalType: decimal(p,s)`. The cost is one parse per decimal cell at
+  P2 ingest, paid in exchange for no precision loss. The contract surface
+  for the round-trip lives in `dlt_glue/schema_factory.py`
+  (`coerce_decimal`, `is_decimal_column`).

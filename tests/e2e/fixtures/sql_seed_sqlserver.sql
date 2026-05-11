@@ -8,15 +8,11 @@ CREATE TABLE customers (
   updated_at    DATETIME2 NOT NULL
 );
 
--- amount is intentionally BIGINT (not DECIMAL(12,2)). pyodbc returns
--- Decimal for DECIMAL columns, dlt serialises Decimal as string in the
--- JSONL blob, and P2's frozen contract rejects the str-in-number variant.
--- Tracked as a follow-up issue. BIGINT keeps the round-trip intact.
 CREATE TABLE orders (
   order_id      BIGINT NOT NULL,
   line_no       BIGINT NOT NULL,
   customer_id   BIGINT NOT NULL,
-  amount        BIGINT NOT NULL,
+  amount        DECIMAL(12,2) NOT NULL,
   CONSTRAINT pk_orders PRIMARY KEY (order_id, line_no)
 );
 
@@ -31,8 +27,8 @@ INSERT INTO customers (customer_id, name, created_at, updated_at) VALUES
   (3, 'Grace Hopper',  '2026-04-03T10:00:00', '2026-05-03T10:00:00');
 
 INSERT INTO orders (order_id, line_no, customer_id, amount) VALUES
-  (100, 1, 1, 1999),
-  (100, 2, 1, 2950),
-  (101, 1, 2,  900);
+  (100, 1, 1, 19.99),
+  (100, 2, 1, 29.50),
+  (101, 1, 2,  9.00);
 
 INSERT INTO attachments (attachment_id, payload) VALUES (1, CONVERT(VARBINARY(MAX), 'hello'));

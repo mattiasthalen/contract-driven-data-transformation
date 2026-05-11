@@ -21,6 +21,8 @@ from das_cli.contracts.loader import LoadedContract, discover_sources, load_sour
 from das_cli.dlt_glue.dataset import resolve_dataset_name
 from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
+    coerce_decimal,
+    is_decimal_column,
     primary_keys_for,
 )
 from das_cli.models.das_yaml import TargetConfig
@@ -89,6 +91,11 @@ def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[st
         else:
             phys = prop.physicalName or prop.name
             value = record.get(phys)
+        # See ADR-0018: SQL drivers return `Decimal`, dlt's JSON encoder serialises
+        # it as a quoted string in landing; restore the type here so P2's frozen
+        # contract sees the declared `decimal` data type.
+        if is_decimal_column(prop):
+            value = coerce_decimal(value)
         out[prop.name] = value
     return out
 
@@ -157,14 +164,18 @@ def _build_load_resource(
     schema_contract: dict[str, str],
     table_format: str | None = None,
     progress_handle: ProgressHandle | None = None,
+    full: bool = False,
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
 
+    # See ADR-0019: --full uses dlt's "replace" disposition to truncate +
+    # rebuild from full landing replay. Default is the incremental append path.
+    write_disposition = "replace" if full else "append"
     # See ADR-0017: table_format is set per-resource (dlt has no destination-level pin).
     resource_kwargs: dict[str, Any] = {
         "name": table_name,
-        "write_disposition": "append",
+        "write_disposition": write_disposition,
         "primary_key": primary_key or None,
         "columns": cols,
         "schema_contract": schema_contract,
@@ -179,19 +190,18 @@ def _build_load_resource(
         loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
         loaded_on = loaded_at.date()
 
-        # Load latest hashes from destination for this resource. See ADR-0016.
-        if primary_key:
+        # See ADR-0019: --full bypasses change-detection so every landing row
+        # reaches dlt and the destination table is rebuilt from scratch.
+        if full or not primary_key:
+            change_filter: ChangeDetectionFilter | None = None
+        else:
             latest = load_latest_hash(
                 pipeline=pipeline,
                 dataset=dataset,
                 table=table_name,
                 primary_key=primary_key,
             )
-            change_filter: ChangeDetectionFilter | None = ChangeDetectionFilter(
-                primary_key=primary_key, latest_hash=latest
-            )
-        else:
-            change_filter = None
+            change_filter = ChangeDetectionFilter(primary_key=primary_key, latest_hash=latest)
 
         def _projected_iter() -> Iterator[dict[str, Any]]:
             for line in _iter_landing(landing_dir):
@@ -215,9 +225,28 @@ def _build_load_resource(
                 yield projected
 
         if change_filter is None:
-            stream: Iterator[dict[str, Any]] = _projected_iter()
+            base_stream: Iterator[dict[str, Any]] = _projected_iter()
         else:
-            stream = change_filter(_projected_iter())
+            base_stream = change_filter(_projected_iter())
+
+        # See ADR-0019: when full=True and a primary key exists, landing is
+        # append-only so multiple extract runs may have written the same PK
+        # more than once.  Deduplicate here, keeping the row with the latest
+        # _extracted_at, so the "replace" destination receives exactly one row
+        # per primary-key value (the most recent snapshot).
+        if full and primary_key:
+            # NOTE: entire dataset is held in memory for full replay; O(n) in the
+            # number of distinct primary keys per resource.
+            pk_latest: dict[tuple[Any, ...], tuple[datetime, dict[str, Any]]] = {}
+            for row in base_stream:
+                pk_val = tuple(row.get(k) for k in primary_key)
+                ext_at: datetime = row["_extracted_at"]
+                prev = pk_latest.get(pk_val)
+                if prev is None or ext_at > prev[0]:
+                    pk_latest[pk_val] = (ext_at, row)
+            stream: Iterator[dict[str, Any]] = iter(v for _, v in pk_latest.values())
+        else:
+            stream = base_stream
 
         # Wrap after change_filter so the counter reflects rows that actually
         # reach dlt (post-filter), not rows read from landing.
@@ -235,6 +264,7 @@ def run_load(
     only_resources: list[str] | None = None,
     progress_handle: ProgressHandle | None = None,
     dlt_progress: str | None = None,
+    full: bool = False,
 ) -> dict[str, Any]:
     """Run the single P2 pipeline. Returns a summary dict (rows per (source, resource))."""
     cfg = load_das_config(config_path)
@@ -297,6 +327,7 @@ def run_load(
                 schema_contract=schema_contract,
                 table_format=table_format,
                 progress_handle=progress_handle,
+                full=full,
             )
             resources.append(res)
             dataset_per_resource.append((res, dataset))

@@ -140,7 +140,81 @@ def test_sql_extract_cursor_picks_up_only_new_rows(workspace: Path, cli_runner: 
     assert second_load_ids[1] == {2}
 
 
-def test_sql_extract_full_flag_replays_everything(workspace: Path, cli_runner: CliRunner) -> None:
+def test_sql_extract_decimal_with_scale_round_trips(workspace: Path, cli_runner: CliRunner) -> None:
+    """A `Numeric(12, 2)` SQL column round-trips losslessly through P1 → P2."""
+    from decimal import Decimal
+
+    import duckdb
+    from sqlalchemy import Numeric
+
+    db = workspace / "demo.sqlite"
+    engine = create_engine(f"sqlite:///{db}")
+    md = MetaData()
+    orders = Table(
+        "orders",
+        md,
+        Column("order_id", Integer, primary_key=True),
+        Column("amount", Numeric(12, 2), nullable=False),
+        Column("updated_at", DateTime, nullable=False),
+    )
+    md.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            insert(orders),
+            [
+                {
+                    "order_id": 1,
+                    "amount": Decimal("1234.56"),
+                    "updated_at": datetime(2026, 5, 1, tzinfo=UTC),
+                },
+                {
+                    "order_id": 2,
+                    "amount": Decimal("0.01"),
+                    "updated_at": datetime(2026, 5, 2, tzinfo=UTC),
+                },
+                {
+                    "order_id": 3,
+                    "amount": Decimal("99999999.99"),
+                    "updated_at": datetime(2026, 5, 3, tzinfo=UTC),
+                },
+            ],
+        )
+    engine.dispose()
+
+    cli_runner.invoke(app, ["init"])
+    src_dir = workspace / "contracts" / "demo"
+    src_dir.mkdir(parents=True)
+    (src_dir / "_source.yml").write_text(
+        f"type: sql\nendpoint: sqlite:///{db}\nspec:\n  kind: sql\nauth:\n  type: none\n"
+    )
+
+    boot = cli_runner.invoke(app, ["contract", "bootstrap", "demo"])
+    assert boot.exit_code == 0, boot.stdout + boot.stderr
+
+    extracted = cli_runner.invoke(app, ["extract", "demo"])
+    assert extracted.exit_code == 0, extracted.stdout + extracted.stderr
+
+    loaded = cli_runner.invoke(app, ["load", "demo"])
+    assert loaded.exit_code == 0, loaded.stdout + loaded.stderr
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        rows = conn.execute(
+            'SELECT order_id, amount FROM "das__demo".orders ORDER BY order_id'
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert rows == [
+        (1, Decimal("1234.56")),
+        (2, Decimal("0.01")),
+        (3, Decimal("99999999.99")),
+    ]
+
+
+def test_sql_extract_full_resets_cursor_and_replays_source(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
     db = workspace / "demo.sqlite"
     _seed_sqlite(
         db,
@@ -171,10 +245,11 @@ def test_sql_extract_full_flag_replays_everything(workspace: Path, cli_runner: C
     assert second.exit_code == 0, second.stdout + second.stderr
 
     blobs = _read_jsonl(workspace / "landing" / "demo" / "customers")
-    # --full ignores cursor state; the second run must re-emit both rows.
-    counts: dict[str, int] = {}
+    by_load: dict[str, set[int]] = {}
     for r in blobs:
         load = r.get("_dlt_load_id", "?")
-        counts[load] = counts.get(load, 0) + 1
-    # We expect at least 2 load_ids, and at least one with 2 rows (the --full one).
-    assert any(c == 2 for c in counts.values()), counts
+        by_load.setdefault(load, set()).add(r["_data"]["customer_id"])
+    loads_in_order = [by_load[k] for k in sorted(by_load)]
+    assert len(loads_in_order) >= 2, by_load
+    assert loads_in_order[0] == {1, 2}
+    assert loads_in_order[1] == {1, 2}

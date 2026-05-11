@@ -369,3 +369,152 @@ def test_load_plain_mode_emits_per_resource_lines(
     out = capsys.readouterr().out
     assert "products: started" in out
     assert "products: 2 rows" in out
+
+
+def test_load_full_replaces_destination_table(workspace: Path, cli_runner: CliRunner) -> None:
+    """`load --full` rebuilds the destination table from all landing files."""
+    _setup_workspace(workspace, cli_runner)
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 1, "Name": "A"}],
+        extracted_on="2026-05-01",
+        load_id="1700000000",
+    )
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 2, "Name": "B"}],
+        extracted_on="2026-05-02",
+        load_id="1700000100",
+    )
+
+    # Incremental load first — both rows land via the standard path.
+    first = cli_runner.invoke(app, ["load", "x"])
+    assert first.exit_code == 0, first.output
+
+    # Insert an out-of-band marker row directly into the destination so we can
+    # detect whether the table was truncated by --full.
+    conn = duckdb.connect(str(workspace / "test.duckdb"))
+    try:
+        conn.execute(
+            'INSERT INTO "das__x".products '
+            "(product_id, name, _row_hash, "
+            "_extracted_at, _extracted_on, _loaded_at, _loaded_on, "
+            "_dlt_load_id, _dlt_id) VALUES "
+            "(999, 'MARKER', 'sentinel', "
+            "TIMESTAMP '2026-05-01 00:00:00', DATE '2026-05-01', "
+            "TIMESTAMP '2026-05-01 00:00:00', DATE '2026-05-01', "
+            "'marker', 'marker-id')"
+        )
+    finally:
+        conn.close()
+
+    # --full should drop+rebuild from landing — the marker must disappear.
+    second = cli_runner.invoke(app, ["load", "x", "--full"])
+    assert second.exit_code == 0, second.output
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        rows = conn.execute(
+            'SELECT product_id, name FROM "das__x".products ORDER BY product_id'
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert rows == [(1, "A"), (2, "B")], rows
+
+
+# A contract identical to CONTRACT but without a primary key on any property.
+# Used to exercise the load --full code path that skips dedup (gated on
+# `if full and primary_key`).
+CONTRACT_NO_PK = """\
+apiVersion: v3.0.0
+kind: DataContract
+id: x.products
+name: Products
+version: 0.1.0
+status: draft
+info: { title: Products, owner: x }
+schema:
+  - name: products
+    physicalName: products
+    physicalType: table
+    properties:
+      - name: product_id
+        physicalName: ProductId
+        logicalType: integer
+        physicalType: bigint
+        required: true
+      - { name: name, physicalName: Name, logicalType: string, required: true }
+"""
+
+
+def _setup_workspace_no_pk(workspace: Path, cli_runner: CliRunner) -> None:
+    cli_runner.invoke(app, ["init"])
+    src = workspace / "contracts" / "x"
+    src.mkdir(parents=True, exist_ok=True)
+    (src / "_source.yml").write_text(SOURCE_YML)
+    (src / "products.odcs.yaml").write_text(CONTRACT_NO_PK)
+
+
+def test_load_full_replaces_no_pk_resource(workspace: Path, cli_runner: CliRunner) -> None:
+    """`load --full` replaces the destination table for a resource without a primary key.
+
+    The dedup path in the load pipeline is gated on `if full and primary_key`.
+    Resources without a PK must still get a full table replace (dlt replace
+    disposition) — all rows land, no dedup occurs.  This test verifies:
+      1. The marker row inserted out-of-band is gone after --full.
+      2. The row count equals the landing row count (all 3 rows, no dedup loss).
+    """
+    _setup_workspace_no_pk(workspace, cli_runner)
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 1, "Name": "A"}],
+        extracted_on="2026-05-01",
+        load_id="1700000000",
+    )
+    _write_landing_partitioned(
+        workspace,
+        [{"ProductId": 2, "Name": "B"}, {"ProductId": 3, "Name": "C"}],
+        extracted_on="2026-05-02",
+        load_id="1700000100",
+    )
+
+    # Incremental load first — all 3 rows land via the standard path.
+    first = cli_runner.invoke(app, ["load", "x"])
+    assert first.exit_code == 0, first.output
+
+    # Insert an out-of-band marker row directly into the destination so we can
+    # detect whether the table was truncated by --full.
+    conn = duckdb.connect(str(workspace / "test.duckdb"))
+    try:
+        conn.execute(
+            'INSERT INTO "das__x".products '
+            "(product_id, name, _row_hash, "
+            "_extracted_at, _extracted_on, _loaded_at, _loaded_on, "
+            "_dlt_load_id, _dlt_id) VALUES "
+            "(999, 'MARKER', 'sentinel', "
+            "TIMESTAMP '2026-05-01 00:00:00', DATE '2026-05-01', "
+            "TIMESTAMP '2026-05-01 00:00:00', DATE '2026-05-01', "
+            "'marker', 'marker-id')"
+        )
+    finally:
+        conn.close()
+
+    # --full should drop+rebuild from landing — the marker must disappear and
+    # all 3 landing rows must be present (no dedup for no-PK resources).
+    second = cli_runner.invoke(app, ["load", "x", "--full"])
+    assert second.exit_code == 0, second.output
+
+    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    try:
+        rows = conn.execute(
+            'SELECT product_id, name FROM "das__x".products ORDER BY product_id'
+        ).fetchall()
+    finally:
+        conn.close()
+
+    # Marker gone; all 3 landing rows present.
+    product_ids = [r[0] for r in rows]
+    assert 999 not in product_ids, f"marker row should have been removed by --full: {rows}"
+    assert len(rows) == 3, f"expected 3 rows (no dedup on no-PK resource), got: {rows}"
+    assert rows == [(1, "A"), (2, "B"), (3, "C")], rows
