@@ -835,25 +835,42 @@ def ingest(
     ctx: typer.Context,
     source: Annotated[str | None, typer.Argument()] = None,
     resource: Annotated[list[str] | None, typer.Option("--resource")] = None,
-    full: Annotated[bool, typer.Option("--full", help="Ignore cursor; full reload.")] = False,
+    extract_full: Annotated[
+        bool,
+        typer.Option(
+            "--extract-full",
+            help="Forward --full to the extract phase (reset dlt cursor state).",
+        ),
+    ] = False,
+    load_full: Annotated[
+        bool,
+        typer.Option(
+            "--load-full",
+            help="Forward --full to the load phase (replace destination table).",
+        ),
+    ] = False,
     limit: Annotated[int | None, typer.Option("--limit")] = None,
 ) -> None:
-    """Run extract followed by load. Exit code = worst of the two."""
+    """Run extract followed by load. Exit code = worst of the two.
+
+    See ADR-0019: --full splits into source-side (--extract-full) and
+    destination-side (--load-full) reset; no composite --full on ingest.
+    """
     from das_cli.exit_codes import OK
     from das_cli.output import header, success
 
     header("ingest", source or "all sources")
 
-    # Forward to extract first.
     try:
-        extract(ctx=ctx, source=source, resource=resource, full=full, limit=limit)
+        extract(
+            ctx=ctx, source=source, resource=resource, full=extract_full, limit=limit
+        )
     except typer.Exit as e:
         if e.exit_code != OK:
             raise typer.Exit(code=e.exit_code) from None
 
-    # Then load.
     try:
-        load(ctx=ctx, source=source, resource=resource)
+        load(ctx=ctx, source=source, resource=resource, full=load_full)
     except typer.Exit as e:
         if e.exit_code != OK:
             raise typer.Exit(code=e.exit_code) from None

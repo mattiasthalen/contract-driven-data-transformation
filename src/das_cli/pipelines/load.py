@@ -227,9 +227,26 @@ def _build_load_resource(
                 yield projected
 
         if change_filter is None:
-            stream: Iterator[dict[str, Any]] = _projected_iter()
+            base_stream: Iterator[dict[str, Any]] = _projected_iter()
         else:
-            stream = change_filter(_projected_iter())
+            base_stream = change_filter(_projected_iter())
+
+        # See ADR-0019: when full=True and a primary key exists, landing is
+        # append-only so multiple extract runs may have written the same PK
+        # more than once.  Deduplicate here, keeping the row with the latest
+        # _extracted_at, so the "replace" destination receives exactly one row
+        # per primary-key value (the most recent snapshot).
+        if full and primary_key:
+            pk_latest: dict[tuple[Any, ...], tuple[datetime, dict[str, Any]]] = {}
+            for row in base_stream:
+                pk_val = tuple(row.get(k) for k in primary_key)
+                ext_at: datetime = row["_extracted_at"]
+                prev = pk_latest.get(pk_val)
+                if prev is None or ext_at >= prev[0]:
+                    pk_latest[pk_val] = (ext_at, row)
+            stream: Iterator[dict[str, Any]] = iter(v for _, v in pk_latest.values())
+        else:
+            stream = base_stream
 
         # Wrap after change_filter so the counter reflects rows that actually
         # reach dlt (post-filter), not rows read from landing.
