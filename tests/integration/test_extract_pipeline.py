@@ -245,3 +245,27 @@ def test_extract_openapi_with_explicit_endpoint(workspace: Path, cli_runner: Cli
     data_rows = [r for r in rows if "_data" in r]
     customer_ids = {r["_data"]["customerId"] for r in data_rows}
     assert customer_ids == {"ALFKI", "ANATR"}
+
+
+def test_extract_full_flag_exits_zero_for_http_source(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    """Smoke test: `extract --full` must exit 0 for HTTP (OData) sources.
+
+    HTTP sources don't wire dlt incremental state, so `reset_extract_state`
+    has nothing to reset.  This test guards against an accidental crash if
+    that code path ever breaks on HTTP source layouts — exit 0 with no
+    exception is the only contract being verified here.
+    """
+    _setup(workspace, cli_runner)
+    with responses.RequestsMock() as rsps:
+        rsps.add(
+            responses.GET,
+            "https://example.com/odata/v1/Products",
+            json=PRODUCTS_RESPONSE,
+            status=200,
+        )
+        result = cli_runner.invoke(app, ["extract", "x", "--full"])
+    assert result.exit_code == 0, result.stdout + (
+        result.stderr if hasattr(result, "stderr") else ""
+    )
