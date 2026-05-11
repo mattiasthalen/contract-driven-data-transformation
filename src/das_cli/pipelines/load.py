@@ -164,14 +164,18 @@ def _build_load_resource(
     schema_contract: dict[str, str],
     table_format: str | None = None,
     progress_handle: ProgressHandle | None = None,
+    full: bool = False,
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
 
+    # See ADR-0019: --full uses dlt's "replace" disposition to truncate +
+    # rebuild from full landing replay. Default is the incremental append path.
+    write_disposition = "replace" if full else "append"
     # See ADR-0017: table_format is set per-resource (dlt has no destination-level pin).
     resource_kwargs: dict[str, Any] = {
         "name": table_name,
-        "write_disposition": "append",
+        "write_disposition": write_disposition,
         "primary_key": primary_key or None,
         "columns": cols,
         "schema_contract": schema_contract,
@@ -186,19 +190,20 @@ def _build_load_resource(
         loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
         loaded_on = loaded_at.date()
 
-        # Load latest hashes from destination for this resource. See ADR-0016.
-        if primary_key:
+        # See ADR-0019: --full bypasses change-detection so every landing row
+        # reaches dlt and the destination table is rebuilt from scratch.
+        if full or not primary_key:
+            change_filter: ChangeDetectionFilter | None = None
+        else:
             latest = load_latest_hash(
                 pipeline=pipeline,
                 dataset=dataset,
                 table=table_name,
                 primary_key=primary_key,
             )
-            change_filter: ChangeDetectionFilter | None = ChangeDetectionFilter(
+            change_filter = ChangeDetectionFilter(
                 primary_key=primary_key, latest_hash=latest
             )
-        else:
-            change_filter = None
 
         def _projected_iter() -> Iterator[dict[str, Any]]:
             for line in _iter_landing(landing_dir):
@@ -242,6 +247,7 @@ def run_load(
     only_resources: list[str] | None = None,
     progress_handle: ProgressHandle | None = None,
     dlt_progress: str | None = None,
+    full: bool = False,
 ) -> dict[str, Any]:
     """Run the single P2 pipeline. Returns a summary dict (rows per (source, resource))."""
     cfg = load_das_config(config_path)
@@ -304,6 +310,7 @@ def run_load(
                 schema_contract=schema_contract,
                 table_format=table_format,
                 progress_handle=progress_handle,
+                full=full,
             )
             resources.append(res)
             dataset_per_resource.append((res, dataset))
