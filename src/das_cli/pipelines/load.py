@@ -21,6 +21,8 @@ from das_cli.contracts.loader import LoadedContract, discover_sources, load_sour
 from das_cli.dlt_glue.dataset import resolve_dataset_name
 from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
+    coerce_decimal,
+    is_decimal_column,
     primary_keys_for,
 )
 from das_cli.models.das_yaml import TargetConfig
@@ -89,6 +91,11 @@ def _project_record(record: dict[str, Any], contract: LoadedContract) -> dict[st
         else:
             phys = prop.physicalName or prop.name
             value = record.get(phys)
+        # See ADR-0018: SQL drivers return `Decimal`, dlt's JSON encoder serialises
+        # it as a quoted string in landing; restore the type here so P2's frozen
+        # contract sees the declared `decimal` data type.
+        if is_decimal_column(prop):
+            value = coerce_decimal(value)
         out[prop.name] = value
     return out
 
