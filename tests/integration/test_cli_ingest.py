@@ -162,7 +162,7 @@ def test_ingest_forwards_limit_to_extract(workspace: Path, cli_runner: CliRunner
 
 
 def test_ingest_forwards_full_to_extract(workspace: Path, cli_runner: CliRunner) -> None:
-    """`ingest --extract-full` wipes the extract pipeline state directory (das_extract__<source>)."""
+    """`ingest --extract-full` wipes the extract pipeline state dir."""
     cli_runner.invoke(app, ["init"])
     cli_runner.invoke(
         app,
@@ -311,9 +311,7 @@ def test_ingest_extract_full_resets_cursor_and_load_full_replaces_table(
     first = cli_runner.invoke(app, ["ingest", "demo"])
     assert first.exit_code == 0, first.output
 
-    second = cli_runner.invoke(
-        app, ["ingest", "demo", "--extract-full", "--load-full"]
-    )
+    second = cli_runner.invoke(app, ["ingest", "demo", "--extract-full", "--load-full"])
     assert second.exit_code == 0, second.output
 
     # extract --full should have produced a second landing load_id with all rows.
@@ -323,18 +321,12 @@ def test_ingest_extract_full_resets_cursor_and_load_full_replaces_table(
     landing = workspace / "landing" / "demo" / "customers"
     by_load: dict[str, set[int]] = {}
     for f in landing.rglob("*.jsonl*"):
-        text = (
-            gzip.decompress(f.read_bytes()).decode()
-            if f.suffix == ".gz"
-            else f.read_text()
-        )
+        text = gzip.decompress(f.read_bytes()).decode() if f.suffix == ".gz" else f.read_text()
         for line in text.strip().splitlines():
             r = json.loads(line)
             if "_data" not in r:
                 continue
-            by_load.setdefault(r.get("_dlt_load_id", "?"), set()).add(
-                r["_data"]["customer_id"]
-            )
+            by_load.setdefault(r.get("_dlt_load_id", "?"), set()).add(r["_data"]["customer_id"])
     loads_in_order = [by_load[k] for k in sorted(by_load)]
     assert len(loads_in_order) >= 2, by_load
     assert loads_in_order[-1] == {1, 2}

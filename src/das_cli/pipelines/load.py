@@ -201,9 +201,7 @@ def _build_load_resource(
                 table=table_name,
                 primary_key=primary_key,
             )
-            change_filter = ChangeDetectionFilter(
-                primary_key=primary_key, latest_hash=latest
-            )
+            change_filter = ChangeDetectionFilter(primary_key=primary_key, latest_hash=latest)
 
         def _projected_iter() -> Iterator[dict[str, Any]]:
             for line in _iter_landing(landing_dir):

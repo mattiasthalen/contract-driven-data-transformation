@@ -38,9 +38,7 @@ def reset_extract_state(source_name: str, config_path: Path | str) -> None:
     cfg = load_das_config(config_path)
     bucket_url = cfg.landing.bucket_url
     if bucket_url.startswith(("s3://", "gs://", "az://")):
-        raise NotImplementedError(
-            "--full reset on remote landing (s3/gs/az) not supported in v0.1"
-        )
+        raise NotImplementedError("--full reset on remote landing (s3/gs/az) not supported in v0.1")
     landing_root = Path(bucket_url).expanduser()
     source_landing = landing_root / source_name
     for sub in ("_dlt_pipeline_state", "_dlt_loads", "_dlt_version"):

@@ -140,9 +140,7 @@ def test_sql_extract_cursor_picks_up_only_new_rows(workspace: Path, cli_runner: 
     assert second_load_ids[1] == {2}
 
 
-def test_sql_extract_decimal_with_scale_round_trips(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_sql_extract_decimal_with_scale_round_trips(workspace: Path, cli_runner: CliRunner) -> None:
     """A `Numeric(12, 2)` SQL column round-trips losslessly through P1 → P2."""
     from decimal import Decimal
 

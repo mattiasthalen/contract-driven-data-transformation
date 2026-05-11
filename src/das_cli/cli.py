@@ -862,9 +862,7 @@ def ingest(
     header("ingest", source or "all sources")
 
     try:
-        extract(
-            ctx=ctx, source=source, resource=resource, full=extract_full, limit=limit
-        )
+        extract(ctx=ctx, source=source, resource=resource, full=extract_full, limit=limit)
     except typer.Exit as e:
         if e.exit_code != OK:
             raise typer.Exit(code=e.exit_code) from None

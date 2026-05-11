@@ -371,9 +371,7 @@ def test_load_plain_mode_emits_per_resource_lines(
     assert "products: 2 rows" in out
 
 
-def test_load_full_replaces_destination_table(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_load_full_replaces_destination_table(workspace: Path, cli_runner: CliRunner) -> None:
     """`load --full` rebuilds the destination table from all landing files."""
     _setup_workspace(workspace, cli_runner)
     _write_landing_partitioned(
