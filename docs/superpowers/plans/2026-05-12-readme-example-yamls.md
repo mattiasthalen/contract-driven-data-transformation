@@ -179,7 +179,7 @@ customProperties:
 Run:
 
 ```bash
-python - <<'PY'
+uv run python - <<'PY'
 import re, yaml, sys, pathlib
 src = pathlib.Path("README.md").read_text()
 # Extract every ```yaml ... ``` block.
@@ -204,30 +204,30 @@ If any block fails to parse: the paste lost indentation or a brace. Re-read the 
 Run:
 
 ```bash
-python - <<'PY'
-import sys, pathlib
+uv run python - <<'PY'
+import sys, pathlib, re
 sys.path.insert(0, "src")
 from das_cli.cli import _source_yml_template
 emitted = _source_yml_template(
-    "adventureworks",
-    "odata",
-    "https://demodata.grapecity.com/adventureworks/odata/v1",
-    "none",
+    "adventureworks", "odata",
+    "https://demodata.grapecity.com/adventureworks/odata/v1", "none",
 )
-print(emitted)
-print("---")
-# Pull the FIRST _source.yml block out of the README and compare.
-import re
 src = pathlib.Path("README.md").read_text()
-m = re.search(r"_source\.yml.*?\n```yaml\n(.*?)```", src, flags=re.DOTALL)
-assert m, "could not find _source.yml block"
-in_readme = m.group(1)
-assert emitted == in_readme, "MISMATCH between cli.py output and README block"
-print("OK: README _source.yml byte-identical to _source_yml_template output")
+blocks = re.findall(r"```yaml\n(.*?)```", src, flags=re.DOTALL)
+# Identify the OData block by its content rather than its surrounding markdown,
+# so the regex can't be tricked by the literal `_source.yml` token in the file tree.
+odata_blocks = [b for b in blocks if b.lstrip().startswith("type: odata")]
+assert len(odata_blocks) == 1, f"expected 1 odata block, got {len(odata_blocks)}"
+in_readme = odata_blocks[0]
+if emitted != in_readme:
+    print("MISMATCH:\n--- expected ---\n" + repr(emitted))
+    print("--- actual ---\n" + repr(in_readme))
+    sys.exit(1)
+print("OK: README OData _source.yml byte-identical to _source_yml_template output")
 PY
 ```
 
-Expected: prints the OData `_source.yml` text, then `OK: README _source.yml byte-identical ...`. Any `MISMATCH` means the YAML was hand-typed instead of pasted; redo Step 2.
+Expected: `OK: README OData _source.yml byte-identical ...`. Any `MISMATCH` means the YAML was hand-typed instead of pasted; redo Step 2.
 
 - [ ] **Step 5: Commit**
 
@@ -332,7 +332,7 @@ ownership:
 Run the same script as Task 1 / Step 3:
 
 ```bash
-python - <<'PY'
+uv run python - <<'PY'
 import re, yaml, sys, pathlib
 src = pathlib.Path("README.md").read_text()
 blocks = re.findall(r"```yaml\n(.*?)```", src, flags=re.DOTALL)
@@ -358,7 +358,7 @@ Expected: `Found 6 yaml block(s)` and each prints `OK`.
 Run:
 
 ```bash
-python - <<'PY'
+uv run python - <<'PY'
 import sys, pathlib, re
 sys.path.insert(0, "src")
 from das_cli.cli import _source_yml_template
