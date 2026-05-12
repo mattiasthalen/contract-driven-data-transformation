@@ -57,9 +57,7 @@ def _build_csv_contract(file_path: Path, *, source_name: str) -> LoadedContract:
     resource_name = snake_case(file_path.stem)
 
     columns = _read_csv_header(file_path)
-    properties = [
-        OdcsProperty(name=col, logicalType="string") for col in columns
-    ]
+    properties = [OdcsProperty(name=col, logicalType="string") for col in columns]
 
     spec_ref_value = {
         "kind": "filesystem",
@@ -83,9 +81,7 @@ def _build_csv_contract(file_path: Path, *, source_name: str) -> LoadedContract:
                 properties=properties,
             )
         ],
-        customProperties=[
-            CustomProperty(property="das.spec_ref", value=spec_ref_value)
-        ],
+        customProperties=[CustomProperty(property="das.spec_ref", value=spec_ref_value)],
     )
 
     return LoadedContract(

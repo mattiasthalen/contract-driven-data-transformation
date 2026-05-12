@@ -28,9 +28,7 @@ def test_multiple_injections() -> None:
             context=ctx,
         )
     )
-    assert out == [
-        {"a": 1, "source_file": "x.csv", "loaded_at": "2026-05-12T00:00:00"}
-    ]
+    assert out == [{"a": 1, "source_file": "x.csv", "loaded_at": "2026-05-12T00:00:00"}]
 
 
 def test_unknown_inject_source_silently_skipped() -> None:
@@ -42,9 +40,5 @@ def test_unknown_inject_source_silently_skipped() -> None:
     """
     rows = iter([{"a": 1}])
     ctx = {"basename": "x.csv"}  # no 'sheet' in context
-    out = list(
-        apply_inject(
-            rows, inject={"src": "basename", "sheet_name": "sheet"}, context=ctx
-        )
-    )
+    out = list(apply_inject(rows, inject={"src": "basename", "sheet_name": "sheet"}, context=ctx))
     assert out == [{"a": 1, "src": "x.csv"}]

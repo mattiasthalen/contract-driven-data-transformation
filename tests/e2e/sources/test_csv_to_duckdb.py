@@ -20,9 +20,7 @@ from das_cli.cli import app
 FIXTURE_DIR = Path(__file__).parent.parent / "fixtures" / "csv"
 
 
-def test_csv_glob_to_duckdb_with_provenance(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_csv_glob_to_duckdb_with_provenance(workspace: Path, cli_runner: CliRunner) -> None:
     """Glob across monthly partitioned CSV files; assert combined row count + provenance."""
 
     # Stage the fixture CSVs in a data directory inside the workspace.

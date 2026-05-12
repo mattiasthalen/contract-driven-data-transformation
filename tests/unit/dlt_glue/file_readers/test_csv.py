@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import io
-from pathlib import Path
-
-import pytest
 
 from das_cli.contracts.filesystem_spec_ref import FilesystemSpecRef
 from das_cli.dlt_glue.file_readers.csv import read_rows
@@ -26,7 +23,7 @@ class _FakeFileItem:
 
 
 def _spec(**overrides: object) -> FilesystemSpecRef:
-    base = {"kind": "filesystem", "format": "csv", "path": "*.csv"}
+    base: dict[str, object] = {"kind": "filesystem", "format": "csv", "path": "*.csv"}
     base.update(overrides)
     return FilesystemSpecRef.model_validate(base)
 

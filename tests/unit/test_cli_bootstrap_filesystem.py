@@ -50,9 +50,7 @@ def test_filesystem_bootstrap_writes_one_contract_per_csv(
     assert written == ["customers.odcs.yaml", "orders.odcs.yaml"]
 
 
-def test_filesystem_bootstrap_only_filter(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_filesystem_bootstrap_only_filter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _seed_workspace(tmp_path)
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()
@@ -72,9 +70,7 @@ def test_filesystem_bootstrap_only_filter(
     assert written == ["customers.odcs.yaml"]
 
 
-def test_filesystem_bootstrap_dry_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_filesystem_bootstrap_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _seed_workspace(tmp_path)
     monkeypatch.chdir(tmp_path)
     runner = CliRunner()

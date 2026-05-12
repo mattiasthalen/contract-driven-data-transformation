@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 
 def apply_inject(
     rows: Iterator[dict[str, Any]],
     *,
-    inject: dict[str, str] | None,
+    inject: Mapping[str, str] | None,
     context: dict[str, Any],
 ) -> Iterator[dict[str, Any]]:
     """Inject provenance values into rows per the inject map.

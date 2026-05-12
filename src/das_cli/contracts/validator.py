@@ -219,7 +219,7 @@ def _validate_contract(
                         )
                     )
                 # inject keys must reference declared columns.
-                for col in (spec_ref.inject or {}):
+                for col in spec_ref.inject or {}:
                     if col not in column_names:
                         out.append(
                             ValidationIssue(

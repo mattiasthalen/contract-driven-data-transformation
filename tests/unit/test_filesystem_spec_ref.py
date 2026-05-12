@@ -57,9 +57,7 @@ def test_inject_rejects_unknown_source() -> None:
 
 def test_kind_must_be_filesystem() -> None:
     with pytest.raises(ValidationError):
-        FilesystemSpecRef.model_validate(
-            {"kind": "sql", "format": "csv", "path": "*.csv"}
-        )
+        FilesystemSpecRef.model_validate({"kind": "sql", "format": "csv", "path": "*.csv"})
 
 
 def test_format_must_be_in_set() -> None:
@@ -76,9 +74,7 @@ def test_path_required() -> None:
 
 def test_path_non_empty() -> None:
     with pytest.raises(ValidationError):
-        FilesystemSpecRef.model_validate(
-            {"kind": "filesystem", "format": "csv", "path": ""}
-        )
+        FilesystemSpecRef.model_validate({"kind": "filesystem", "format": "csv", "path": ""})
 
 
 def test_extra_fields_forbidden() -> None:

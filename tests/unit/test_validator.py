@@ -5,6 +5,10 @@ from das_cli.contracts.validator import (
     validate_workspace,
 )
 
+_FS_SOURCE_YML = (
+    "type: filesystem\n" "endpoint: ./data/\n" "spec:\n  kind: filesystem\n" "auth:\n  type: none\n"
+)
+
 DAS_YAML = """\
 target:
   destination: duckdb
@@ -210,13 +214,11 @@ def test_filesystem_spec_ref_required(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
+        source_yml=_FS_SOURCE_YML,
         contract_yaml=_contract_yaml_no_spec_ref(),
     )
     issues = validate_workspace(tmp_path / "das.yaml")
-    assert any(
-        "das.spec_ref is required for type=filesystem" in i.message for i in issues
-    )
+    assert any("das.spec_ref is required for type=filesystem" in i.message for i in issues)
 
 
 def test_filesystem_spec_ref_format_dispatch(tmp_path: Path) -> None:
@@ -227,7 +229,7 @@ def test_filesystem_spec_ref_format_dispatch(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
+        source_yml=_FS_SOURCE_YML,
         contract_yaml=contract,
     )
     issues = validate_workspace(tmp_path / "das.yaml")
@@ -247,14 +249,11 @@ def test_filesystem_inject_column_must_exist(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
+        source_yml=_FS_SOURCE_YML,
         contract_yaml=contract,
     )
     issues = validate_workspace(tmp_path / "das.yaml")
-    assert any(
-        "inject column 'undeclared_col' is not in the schema" in i.message
-        for i in issues
-    )
+    assert any("inject column 'undeclared_col' is not in the schema" in i.message for i in issues)
 
 
 def test_filesystem_inject_with_declared_column_passes(tmp_path: Path) -> None:
@@ -271,16 +270,14 @@ def test_filesystem_inject_with_declared_column_passes(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
+        source_yml=_FS_SOURCE_YML,
         contract_yaml=contract,
     )
     issues = validate_workspace(tmp_path / "das.yaml")
     assert not any("inject" in i.message for i in issues)
 
 
-def _seed_workspace(
-    root: Path, *, source_name: str, source_yml: str, contract_yaml: str
-) -> None:
+def _seed_workspace(root: Path, *, source_name: str, source_yml: str, contract_yaml: str) -> None:
     (root / "das.yaml").write_text(
         "target:\n  destination: duckdb\n  credentials: {database: ./das.duckdb}\n"
         "contracts:\n  root: contracts\n"
@@ -315,9 +312,9 @@ def _contract_yaml_no_spec_ref() -> str:
 
 
 def _contract_yaml_with_spec_ref(
-    spec_ref: dict,
+    spec_ref: dict[str, object],
     *,
-    extra_property: dict | None = None,
+    extra_property: dict[str, object] | None = None,
 ) -> str:
     import yaml
 

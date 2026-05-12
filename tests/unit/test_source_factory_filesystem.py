@@ -42,9 +42,7 @@ def _make_fs_contract(
                 physicalName=resource,
                 physicalType="table",
                 properties=[
-                    OdcsProperty(
-                        name="id", logicalType="integer", primaryKey=True, required=True
-                    ),
+                    OdcsProperty(name="id", logicalType="integer", primaryKey=True, required=True),
                 ],
             )
         ],
@@ -108,6 +106,4 @@ def test_filesystem_unknown_format_raises(tmp_path: Path) -> None:
         )
     ]
     with pytest.raises(ValueError, match="No file reader for format"):
-        build_extract_resources(
-            _fs_scfg(endpoint=str(tmp_path)), contracts, source_name="files"
-        )
+        build_extract_resources(_fs_scfg(endpoint=str(tmp_path)), contracts, source_name="files")
