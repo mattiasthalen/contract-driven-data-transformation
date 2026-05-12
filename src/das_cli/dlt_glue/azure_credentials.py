@@ -9,6 +9,7 @@ instances and the adlfs kwargs.
 
 from __future__ import annotations
 
+import re
 from typing import Any, cast
 from urllib.parse import urlparse
 
@@ -72,7 +73,7 @@ def _account_host_from_url(url: str) -> str | None:
     return host
 
 
-def _acquire_storage_bearer_token(
+def acquire_storage_bearer_token(
     creds: AzureServicePrincipalAuth | AzureDefaultAuth,
 ) -> str:
     """Acquire a bearer token for the Azure Storage audience from configured auth.
@@ -226,8 +227,49 @@ def build_deltalake_storage_options(
     """
     if not is_fabric_url(bucket_url) or creds is None:
         return None
-    token = _acquire_storage_bearer_token(creds)
+    token = acquire_storage_bearer_token(creds)
     return {"use_fabric_endpoint": "true", "bearer_token": token}
+
+
+def _build_fabric_secret_sql(*, bucket_url: str, token: str) -> str:
+    """Build the DuckDB CREATE OR REPLACE SECRET statement for OneLake.
+
+    Issue #55: DuckDB's Azure auth is a third credential surface (separate from
+    adlfs and Rust object_store). For Fabric URLs we issue this SQL inside
+    `open_sql_client` to overwrite dlt's malformed CONNECTION_STRING secret
+    with one that carries a real bearer token.
+
+    Scope strips the `<container>@` prefix to mirror dlt's own scope-handling
+    (see dlt/destinations/impl/duckdb/sql_client.py:303). DuckDB matches the
+    longest SCOPE prefix when resolving credentials for a URL, so the stripped
+    form correctly covers every `delta_scan` path under the lakehouse root.
+
+    Secret name follows dlt's sanitization (lowercase + strip non-letters)
+    prefixed with `das_fabric_` to avoid collision with dlt's `<dataset>_*`
+    secret. Both secrets can coexist; DuckDB picks the longest matching SCOPE.
+    """
+    if "'" in token:
+        raise ValueError("bearer token contains a single quote; cannot inject into SQL literal")
+    scope = bucket_url.split("@", 1)[-1] if "@" in bucket_url else bucket_url
+    # Restore the URL scheme stripped by split("@")[1]: for "abfss://ws@host/path"
+    # split("@",1)[-1] yields "host/path" — we need "abfss://host/path".
+    if "://" in bucket_url and "://" not in scope:
+        scheme = bucket_url.split("://", 1)[0]
+        scope = f"{scheme}://{scope}"
+    # Match dlt's sanitization convention exactly (sql_client.py:240): lower-case
+    # then strip non-letters. Letting our convention drift would produce
+    # unpredictable secret names.
+    sanitized = re.sub(r"[^a-zA-Z]", "", scope.lower())
+    secret_name = f"das_fabric_{sanitized}"
+    return (
+        f"CREATE OR REPLACE SECRET {secret_name} (\n"
+        f"    TYPE AZURE,\n"
+        f"    PROVIDER ACCESS_TOKEN,\n"
+        f"    ACCESS_TOKEN '{token}',\n"
+        f"    ACCOUNT_NAME 'onelake',\n"
+        f"    SCOPE '{scope}'\n"
+        f")"
+    )
 
 
 def _adlfs_storage_options(

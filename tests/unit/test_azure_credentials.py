@@ -287,3 +287,63 @@ def test_adlfs_storage_options_none() -> None:
     from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
 
     assert _adlfs_storage_options(None) == {}
+
+
+def test_build_fabric_secret_sql_strips_container_from_scope() -> None:
+    """The SCOPE in the emitted SQL strips the `<container>@` prefix.
+
+    DuckDB matches secrets by longest-SCOPE-prefix against the URL it's about
+    to fetch. dlt itself strips `@` (see duckdb/sql_client.py:303) — match that
+    convention so multiple secrets at different paths under the same lakehouse
+    coexist cleanly.
+    """
+    from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
+
+    sql = _build_fabric_secret_sql(
+        bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables",
+        token="fake-jwt-token",
+    )
+    assert "TYPE AZURE" in sql
+    assert "PROVIDER ACCESS_TOKEN" in sql
+    assert "ACCESS_TOKEN 'fake-jwt-token'" in sql
+    assert "ACCOUNT_NAME 'onelake'" in sql
+    # Scope: ws@ stripped; trailing slash preserved or absent — assert presence
+    # of host + path, absence of container.
+    assert "SCOPE 'abfss://onelake.dfs.fabric.microsoft.com/lh/Tables'" in sql
+    assert "ws@" not in sql
+
+
+def test_build_fabric_secret_sql_secret_name_sanitization() -> None:
+    """Secret name follows dlt's convention: `.lower()` + strip non-letters
+    (see dlt/destinations/impl/duckdb/sql_client.py:240), prefixed with
+    `das_fabric_` to avoid collision with dlt's own `<dataset>_*` secret.
+    """
+    from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
+
+    sql = _build_fabric_secret_sql(
+        bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables/x",
+        token="t",
+    )
+    # Expected sanitization: scope.lower() → strip [^a-zA-Z] → letters only.
+    assert "CREATE OR REPLACE SECRET das_fabric_abfssonelakedfsfabricmicrosoftcomlhtablesx" in sql
+
+
+def test_build_fabric_secret_sql_escapes_token_safely() -> None:
+    """Token is inserted via a single-quoted SQL literal. A `'` in the token
+    would break the SQL; reject it rather than producing invalid SQL.
+    """
+    from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
+
+    with pytest.raises(ValueError, match="single quote"):
+        _build_fabric_secret_sql(
+            bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh",
+            token="bad'token",
+        )
+
+
+def test_acquire_storage_bearer_token_is_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The public name is used by the new sql_client helper; pin it."""
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+
+    assert hasattr(ac_mod, "acquire_storage_bearer_token")
+    assert callable(ac_mod.acquire_storage_bearer_token)
