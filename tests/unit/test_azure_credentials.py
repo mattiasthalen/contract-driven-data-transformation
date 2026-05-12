@@ -287,3 +287,166 @@ def test_adlfs_storage_options_none() -> None:
     from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
 
     assert _adlfs_storage_options(None) == {}
+
+
+def test_build_fabric_secret_sql_uses_full_bucket_url_as_scope() -> None:
+    """The SCOPE is the bucket URL verbatim — container included.
+
+    DuckDB matches secrets by longest URL prefix. dlt's auto-emitted secret
+    uses `split("@")[0]` (see duckdb/sql_client.py:303) → `abfss://<container>`,
+    so our full-URL SCOPE is strictly longer and wins on specificity. Stripping
+    the container would break prefix matching against the actual delta_scan
+    URLs (`abfss://<container>@…/path/...`) and DuckDB would fall back to
+    dlt's malformed CONNECTION_STRING secret.
+    """
+    from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
+
+    sql = _build_fabric_secret_sql(
+        bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables",
+        token="fake-jwt-token",
+    )
+    assert "TYPE AZURE" in sql
+    assert "PROVIDER ACCESS_TOKEN" in sql
+    assert "ACCESS_TOKEN 'fake-jwt-token'" in sql
+    assert "ACCOUNT_NAME 'onelake'" in sql
+    assert "SCOPE 'abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables'" in sql
+
+
+def test_build_fabric_secret_sql_secret_name_sanitization() -> None:
+    """Secret name follows dlt's convention: `.lower()` + strip non-letters
+    (see dlt/destinations/impl/duckdb/sql_client.py:240), prefixed with
+    `das_fabric_` to avoid collision with dlt's own `<dataset>_*` secret.
+    """
+    from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
+
+    sql = _build_fabric_secret_sql(
+        bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables/x",
+        token="t",
+    )
+    # Expected sanitization: bucket_url.lower() → strip [^a-zA-Z] → letters
+    # only. The `ws` container is preserved.
+    assert "CREATE OR REPLACE SECRET das_fabric_abfsswsonelakedfsfabricmicrosoftcomlhtablesx" in sql
+
+
+def test_build_fabric_secret_sql_escapes_token_safely() -> None:
+    """Token is inserted via a single-quoted SQL literal. A `'` in the token
+    would break the SQL; reject it rather than producing invalid SQL.
+    """
+    from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
+
+    with pytest.raises(ValueError, match="single quote"):
+        _build_fabric_secret_sql(
+            bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh",
+            token="bad'token",
+        )
+
+
+def test_acquire_storage_bearer_token_is_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The public name is used by the new sql_client helper; pin it."""
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+
+    assert hasattr(ac_mod, "acquire_storage_bearer_token")
+    assert callable(ac_mod.acquire_storage_bearer_token)
+
+
+def test_open_sql_client_installs_secret_for_onelake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OneLake bucket_url + azure creds → executes CREATE OR REPLACE SECRET."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    # Mock token acquisition — no real Azure call.
+    monkeypatch.setattr(ac_mod, "acquire_storage_bearer_token", lambda creds: "fake-jwt-token")
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+
+    with open_sql_client(
+        fake_pipeline,
+        bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables",
+        azure=sp,
+    ) as c:
+        assert c is fake_client
+
+    # Exactly one execute_sql call, with the OneLake CREATE SECRET.
+    assert fake_client.execute_sql.call_count == 1
+    sql_arg = fake_client.execute_sql.call_args[0][0]
+    assert "CREATE OR REPLACE SECRET das_fabric_" in sql_arg
+    assert "ACCESS_TOKEN 'fake-jwt-token'" in sql_arg
+    assert "ACCOUNT_NAME 'onelake'" in sql_arg
+
+
+def test_open_sql_client_noop_for_adls_gen2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Standard ADLS Gen2 → no CREATE SECRET issued (dlt's native secret works)."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    # Token helper should NOT be called for non-Fabric URLs; trip-wire it.
+    monkeypatch.setattr(
+        ac_mod,
+        "acquire_storage_bearer_token",
+        lambda creds: pytest.fail("token should not be acquired for ADLS Gen2"),
+    )
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+
+    with open_sql_client(
+        fake_pipeline,
+        bucket_url="abfss://lake@acct.dfs.core.windows.net/warehouse",
+        azure=sp,
+    ) as c:
+        assert c is fake_client
+
+    assert fake_client.execute_sql.call_count == 0
+
+
+def test_open_sql_client_noop_for_no_bucket_url() -> None:
+    """bucket_url=None (duckdb / ducklake destination) → pass-through."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    with open_sql_client(fake_pipeline, bucket_url=None, azure=None) as c:
+        assert c is fake_client
+
+    assert fake_client.execute_sql.call_count == 0
+
+
+def test_open_sql_client_noop_when_azure_is_none() -> None:
+    """Local Delta (`./das_delta`) → pass-through."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    with open_sql_client(fake_pipeline, bucket_url="./das_delta", azure=None) as c:
+        assert c is fake_client
+
+    assert fake_client.execute_sql.call_count == 0

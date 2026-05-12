@@ -25,6 +25,7 @@ import pytest
 from typer.testing import CliRunner
 
 from das_cli.cli import app
+from das_cli.dlt_glue.azure_credentials import open_sql_client
 from tests.e2e.conftest import require_azure_e2e
 
 
@@ -214,7 +215,14 @@ def test_adventureworks_extract_load_azure(
 
         # Read back via the reader pipeline.
         reader = _azure_reader_pipeline(workspace, target_url, dataset)
-        with reader.sql_client() as c:
+        # Resolve azure creds the same way the reader pipeline does.
+        from das_cli.config import load_das_config
+        from das_cli.models.das_yaml import parse_azure_credentials
+
+        cfg = load_das_config(workspace / "das.yaml")
+        azure = parse_azure_credentials(cfg.target.credentials, target_url)
+
+        with open_sql_client(reader, bucket_url=target_url, azure=azure) as c:
             rows = c.execute_sql(f'SELECT COUNT(*) FROM "{dataset}".products')
             assert rows is not None
             count = rows[0][0]
@@ -236,7 +244,7 @@ def test_adventureworks_extract_load_azure(
         result = cli_runner.invoke(app, ["load", source, "--resource", "products"])
         assert result.exit_code == 0, result.stdout + result.stderr
         reader = _azure_reader_pipeline(workspace, target_url, dataset)
-        with reader.sql_client() as c:
+        with open_sql_client(reader, bucket_url=target_url, azure=azure) as c:
             rows = c.execute_sql(f'SELECT COUNT(*) FROM "{dataset}".products')
             assert (
                 rows is not None and rows[0][0] == count

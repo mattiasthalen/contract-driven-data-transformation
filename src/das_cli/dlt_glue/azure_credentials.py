@@ -9,7 +9,10 @@ instances and the adlfs kwargs.
 
 from __future__ import annotations
 
-from typing import Any, cast
+import contextlib
+import re
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
 from dlt.common.configuration.specs import (
@@ -23,6 +26,9 @@ from dlt.common.configuration.specs import (
 )
 
 from das_cli.models.das_yaml import AzureDefaultAuth, AzureServicePrincipalAuth
+
+if TYPE_CHECKING:
+    import dlt
 
 _STORAGE_SCOPE = "https://storage.azure.com/.default"
 
@@ -72,7 +78,7 @@ def _account_host_from_url(url: str) -> str | None:
     return host
 
 
-def _acquire_storage_bearer_token(
+def acquire_storage_bearer_token(
     creds: AzureServicePrincipalAuth | AzureDefaultAuth,
 ) -> str:
     """Acquire a bearer token for the Azure Storage audience from configured auth.
@@ -226,8 +232,90 @@ def build_deltalake_storage_options(
     """
     if not is_fabric_url(bucket_url) or creds is None:
         return None
-    token = _acquire_storage_bearer_token(creds)
+    token = acquire_storage_bearer_token(creds)
     return {"use_fabric_endpoint": "true", "bearer_token": token}
+
+
+def _build_fabric_secret_sql(*, bucket_url: str, token: str) -> str:
+    """Build the DuckDB CREATE OR REPLACE SECRET statement for OneLake.
+
+    Issue #55: DuckDB's Azure auth is a third credential surface (separate from
+    adlfs and Rust object_store). For Fabric URLs we issue this SQL inside
+    `open_sql_client` to overwrite dlt's malformed CONNECTION_STRING secret
+    with one that carries a real bearer token.
+
+    SCOPE is the bucket URL verbatim (container included). DuckDB matches the
+    longest URL prefix when resolving credentials. dlt's auto-emitted secret
+    uses `split("@")[0]` → `abfss://<container>` (see dlt/destinations/impl/
+    duckdb/sql_client.py:303), so our full-URL SCOPE is strictly longer and
+    wins on specificity. Stripping the container — which an earlier draft did —
+    would break prefix matching against `delta_scan('abfss://<container>@…')`
+    URLs and DuckDB would fall back to dlt's malformed CONNECTION_STRING secret.
+
+    Secret name follows dlt's sanitization (lowercase + strip non-letters)
+    prefixed with `das_fabric_` to avoid collision with dlt's `<dataset>_*`
+    secret. Both secrets can coexist; DuckDB picks the longest matching SCOPE.
+    """
+    if "'" in token:
+        raise ValueError("bearer token contains a single quote; cannot inject into SQL literal")
+    scope = bucket_url
+    # Match dlt's sanitization convention exactly (sql_client.py:240): lower-case
+    # then strip non-letters. Letting our convention drift would produce
+    # unpredictable secret names.
+    sanitized = re.sub(r"[^a-zA-Z]", "", scope.lower())
+    secret_name = f"das_fabric_{sanitized}"
+    return (
+        f"CREATE OR REPLACE SECRET {secret_name} (\n"
+        f"    TYPE AZURE,\n"
+        f"    PROVIDER ACCESS_TOKEN,\n"
+        f"    ACCESS_TOKEN '{token}',\n"
+        f"    ACCOUNT_NAME 'onelake',\n"
+        f"    SCOPE '{scope}'\n"
+        f")"
+    )
+
+
+def _install_fabric_duckdb_secret(
+    client: Any,
+    *,
+    bucket_url: str,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth,
+) -> None:
+    """Issue CREATE OR REPLACE SECRET against the DuckDB connection dlt opened.
+
+    Overwrites dlt's malformed CONNECTION_STRING secret (which dlt emits because
+    das-cli passes AzureCredentialsWithoutDefaults with a placeholder SAS to
+    satisfy dlt's config-resolver — see ADR-0020). The new secret carries a
+    real bearer token and routes via ACCOUNT_NAME='onelake'.
+    """
+    token = acquire_storage_bearer_token(azure)
+    sql = _build_fabric_secret_sql(bucket_url=bucket_url, token=token)
+    client.execute_sql(sql)
+
+
+@contextlib.contextmanager
+def open_sql_client(
+    pipeline: dlt.Pipeline,
+    *,
+    bucket_url: str | None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+) -> Iterator[Any]:
+    """`pipeline.sql_client()` with Fabric-aware DuckDB auth. See issue #55.
+
+    For Fabric URLs (and only for Fabric URLs), issues CREATE OR REPLACE
+    SECRET TYPE AZURE PROVIDER ACCESS_TOKEN inside the opened sql_client
+    context, before yielding. For non-Fabric URLs, non-Azure URLs, and
+    destinations that don't pass a bucket_url (duckdb/ducklake), this is a
+    pass-through wrapper around `pipeline.sql_client()`.
+
+    Token TTL is ~1h (same shape as the deltalake_storage_options bearer_token
+    constraint already documented in ADR-0020 Consequences). Long-running
+    pipelines that hold a sql_client across that boundary are out of scope.
+    """
+    with pipeline.sql_client() as client:
+        if bucket_url and azure and is_fabric_url(bucket_url):
+            _install_fabric_duckdb_secret(client, bucket_url=bucket_url, azure=azure)
+        yield client
 
 
 def _adlfs_storage_options(
