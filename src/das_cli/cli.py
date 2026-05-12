@@ -595,9 +595,7 @@ def contract_bootstrap(
         from das_cli.bootstrap.filesystem import bootstrap_filesystem_contracts
 
         try:
-            loaded = bootstrap_filesystem_contracts(
-                scfg, source_name=source, xpath=xpath
-            )
+            loaded = bootstrap_filesystem_contracts(scfg, source_name=source, xpath=xpath)
         except ValueError as exc:
             die(str(exc), code=USAGE)
     else:

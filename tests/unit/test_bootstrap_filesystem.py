@@ -232,9 +232,7 @@ def test_xml_spec_ref_records_xpath_and_filename(tmp_path: Path) -> None:
     contracts = bootstrap_filesystem_contracts(
         _scfg(str(tmp_path)), source_name="files", xpath="//customer"
     )
-    spec_ref = get_das_value(
-        contracts[0].contract.custom_properties, "das.spec_ref"
-    )
+    spec_ref = get_das_value(contracts[0].contract.custom_properties, "das.spec_ref")
     assert spec_ref == {
         "kind": "filesystem",
         "format": "xml",
@@ -251,9 +249,7 @@ def test_xml_no_xpath_raises_when_xml_present(tmp_path: Path) -> None:
 
 def test_xml_no_match_emits_empty_schema(tmp_path: Path) -> None:
     """A file where xpath matches nothing produces a contract with no properties."""
-    (tmp_path / "x.xml").write_text(
-        '<?xml version="1.0"?>\n<root><other/></root>'
-    )
+    (tmp_path / "x.xml").write_text('<?xml version="1.0"?>\n<root><other/></root>')
     contracts = bootstrap_filesystem_contracts(
         _scfg(str(tmp_path)), source_name="files", xpath="//customer"
     )

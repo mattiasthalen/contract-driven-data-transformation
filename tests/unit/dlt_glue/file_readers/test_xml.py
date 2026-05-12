@@ -95,9 +95,7 @@ def test_namespace_required_when_xpath_uses_prefix() -> None:
 
 def test_complex_xpath_rejected() -> None:
     fi = _FakeFileItem(b"<r/>")
-    with pytest.raises(
-        NotImplementedError, match="only simple xpath forms are supported"
-    ):
+    with pytest.raises(NotImplementedError, match="only simple xpath forms are supported"):
         list(read_rows(fi, _spec(xpath="//customer[@active='true']")))
 
 
@@ -105,9 +103,7 @@ def test_xpath_required() -> None:
     """The reader rejects spec_ref without xpath (validator catches earlier but reader defends too)."""
     body = b"<root/>"
     fi = _FakeFileItem(body)
-    sr = FilesystemSpecRef.model_validate(
-        {"kind": "filesystem", "format": "xml", "path": "*.xml"}
-    )
+    sr = FilesystemSpecRef.model_validate({"kind": "filesystem", "format": "xml", "path": "*.xml"})
     with pytest.raises(ValueError, match="xml reader requires spec_ref.xpath"):
         list(read_rows(fi, sr))
 

@@ -132,9 +132,9 @@ def _build_inject_context(file_item: Any) -> dict[str, Any]:
         or getattr(file_item, "file_url", None)
         or ""
     )
-    mtime = (
-        file_item.get("modification_date") if hasattr(file_item, "get") else None
-    ) or getattr(file_item, "modification_date", None)
+    mtime = (file_item.get("modification_date") if hasattr(file_item, "get") else None) or getattr(
+        file_item, "modification_date", None
+    )
 
     return {
         "basename": Path(file_name).name if file_name else "",

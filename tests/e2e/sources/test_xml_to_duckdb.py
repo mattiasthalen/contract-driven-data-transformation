@@ -17,9 +17,7 @@ from das_cli.cli import app
 FIXTURE_DIR = Path(__file__).parent.parent / "fixtures" / "xml"
 
 
-def test_xml_to_duckdb_with_provenance(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_xml_to_duckdb_with_provenance(workspace: Path, cli_runner: CliRunner) -> None:
     """XPath-driven extraction into a single staging table with provenance."""
 
     data_dir = workspace / "data"
@@ -89,8 +87,7 @@ def test_xml_to_duckdb_with_provenance(
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
         rows = db.execute(
-            'SELECT id, name, signup_month, source_file FROM "das__files".customers '
-            "ORDER BY id"
+            'SELECT id, name, signup_month, source_file FROM "das__files".customers ' "ORDER BY id"
         ).fetchall()
     finally:
         db.close()

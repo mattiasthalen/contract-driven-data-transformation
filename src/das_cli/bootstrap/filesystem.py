@@ -60,12 +60,8 @@ def bootstrap_filesystem_contracts(
             out.extend(_build_excel_contracts(path, source_name=source_name))
         elif suffix == ".xml":
             if not xpath:
-                raise ValueError(
-                    "--xpath is required for filesystem bootstrap with .xml files"
-                )
-            out.append(
-                _build_xml_contract(path, source_name=source_name, xpath=xpath)
-            )
+                raise ValueError("--xpath is required for filesystem bootstrap with .xml files")
+            out.append(_build_xml_contract(path, source_name=source_name, xpath=xpath))
         # qvd dispatch lands in its follow-up plan under ADR-0022.
     return out
 
@@ -199,15 +195,11 @@ def _make_excel_contract(
     )
 
 
-def _build_xml_contract(
-    file_path: Path, *, source_name: str, xpath: str
-) -> LoadedContract:
+def _build_xml_contract(file_path: Path, *, source_name: str, xpath: str) -> LoadedContract:
     """Emit one LoadedContract for an .xml file by inspecting the first xpath match."""
     resource_name = snake_case(file_path.stem)
     columns = _read_xml_columns(file_path, xpath=xpath)
-    properties = [
-        OdcsProperty(name=col, logicalType="string") for col in sorted(columns)
-    ]
+    properties = [OdcsProperty(name=col, logicalType="string") for col in sorted(columns)]
     spec_ref_value = {
         "kind": "filesystem",
         "format": "xml",
@@ -230,9 +222,7 @@ def _build_xml_contract(
                 properties=properties,
             )
         ],
-        customProperties=[
-            CustomProperty(property="das.spec_ref", value=spec_ref_value)
-        ],
+        customProperties=[CustomProperty(property="das.spec_ref", value=spec_ref_value)],
     )
     return LoadedContract(
         path=Path(f"{resource_name}.odcs.yaml"),
@@ -263,10 +253,7 @@ def _read_xml_columns(file_path: Path, *, xpath: str) -> list[str]:
             attrs = list(elem.attrib.keys())
             children = [child.tag for child in elem]
             # Strip namespace prefixes if any sneaked through.
-            cols = [
-                t.split("}", 1)[1] if t.startswith("{") else t
-                for t in [*attrs, *children]
-            ]
+            cols = [t.split("}", 1)[1] if t.startswith("{") else t for t in [*attrs, *children]]
             elem.clear()
             return cols
     return []
