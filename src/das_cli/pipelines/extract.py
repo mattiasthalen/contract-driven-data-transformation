@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +9,7 @@ import dlt
 
 from das_cli.config import load_das_config, load_source_config
 from das_cli.contracts.loader import load_source_contracts
+from das_cli.dlt_glue.landing_fs import count_landing_records
 from das_cli.dlt_glue.source_factory import build_extract_resources
 from das_cli.progress import ProgressHandle
 
@@ -114,23 +114,11 @@ def run_extract(
         if engine is not None:
             engine.dispose()
 
-    # Count rows by inspecting written files (simple, reliable for local v0.1).
-    # Files are nested under <resource_name>/_extracted_on=YYYY-MM-DD/<load_id>.<file_id>.<ext>;
-    # rglob below is layout-agnostic so this works for both old and new shapes.
     summary: dict[str, Any] = {"resources": {}, "total_rows": 0}
-    landing_path = Path(bucket_url).expanduser() / source_name
     for c in contracts:
-        rdir = landing_path / c.resource_name
-        if not rdir.exists():
+        count = count_landing_records(cfg.landing, source=source_name, resource=c.resource_name)
+        if count == 0:
             continue
-        count = 0
-        for f in rdir.rglob("*.jsonl*"):
-            if f.suffix == ".gz":
-                with gzip.open(f, "rt") as fh:
-                    count += sum(1 for _ in fh)
-            else:
-                with f.open("r") as fh:
-                    count += sum(1 for _ in fh)
         summary["resources"][c.resource_name] = count
         summary["total_rows"] += count
 
