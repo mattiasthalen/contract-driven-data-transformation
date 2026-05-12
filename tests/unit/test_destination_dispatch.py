@@ -187,3 +187,36 @@ def test_delta_dispatch_local_url_passes_no_credentials() -> None:
     dest = _build_destination(target)
     # The local-Delta case forwards credentials=None to dlt's filesystem factory.
     assert dest.config_params.get("credentials") is None
+
+
+def test_delta_dispatch_onelake_passes_deltalake_storage_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OneLake URL → deltalake_storage_options includes use_fabric_endpoint + bearer."""
+    import azure.identity
+
+    class _FakeToken:
+        token = "fake-bearer-jwt"
+
+    class _FakeCred:
+        def get_token(self, scope: str) -> _FakeToken:
+            return _FakeToken()
+
+    monkeypatch.setattr(azure.identity, "ClientSecretCredential", lambda **kw: _FakeCred())
+    monkeypatch.setattr(azure.identity, "DefaultAzureCredential", lambda: _FakeCred())
+
+    target = TargetConfig(
+        destination="delta",
+        credentials={
+            "bucket_url": "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables",
+            "auth": "service_principal",
+            "tenant_id": "tid",
+            "client_id": "cid",
+            "client_secret": "secret",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.config_params["deltalake_storage_options"] == {
+        "use_fabric_endpoint": "true",
+        "bearer_token": "fake-bearer-jwt",
+    }

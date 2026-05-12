@@ -16,7 +16,10 @@ import dlt
 from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.loader import LoadedContract, discover_sources, load_source_contracts
-from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
+from das_cli.dlt_glue.azure_credentials import (
+    build_deltalake_storage_options,
+    build_dlt_azure_credentials,
+)
 from das_cli.dlt_glue.dataset import resolve_dataset_name
 from das_cli.dlt_glue.landing_fs import iter_landing_records
 from das_cli.dlt_glue.schema_factory import (
@@ -73,11 +76,18 @@ def _build_destination(target: TargetConfig) -> Any:
         bucket_url = creds.get("bucket_url", "./das_delta")
         azure = parse_azure_credentials(creds, bucket_url)
         dlt_creds = build_dlt_azure_credentials(azure, bucket_url=bucket_url) if azure else None
-        return dlt.destinations.filesystem(
-            bucket_url=bucket_url,
-            credentials=dlt_creds,
-            enable_dataset_name_normalization=False,
-        )
+        # For OneLake / Fabric, additionally pass `use_fabric_endpoint`
+        # through deltalake_storage_options so the Rust deltalake writer
+        # routes to Fabric's endpoint. None for standard ADLS Gen2.
+        deltalake_opts = build_deltalake_storage_options(bucket_url, dlt_creds)
+        factory_kwargs: dict[str, Any] = {
+            "bucket_url": bucket_url,
+            "credentials": dlt_creds,
+            "enable_dataset_name_normalization": False,
+        }
+        if deltalake_opts is not None:
+            factory_kwargs["deltalake_storage_options"] = deltalake_opts
+        return dlt.destinations.filesystem(**factory_kwargs)
     raise ValueError(
         f"Unsupported target.destination: {name!r}. "
         f"Verified destinations: duckdb, ducklake, delta."

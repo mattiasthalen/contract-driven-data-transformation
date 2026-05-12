@@ -16,10 +16,15 @@ from dlt.common.configuration.specs import (
     AzureCredentials as DltAzureCredentials,
 )
 from dlt.common.configuration.specs import (
+    AzureCredentialsWithoutDefaults as DltAzureCredentialsWithoutDefaults,
+)
+from dlt.common.configuration.specs import (
     AzureServicePrincipalCredentialsWithoutDefaults,
 )
 
 from das_cli.models.das_yaml import AzureDefaultAuth, AzureServicePrincipalAuth
+
+_STORAGE_SCOPE = "https://storage.azure.com/.default"
 
 
 def _account_name_from_url(url: str) -> str:
@@ -56,43 +61,119 @@ def _account_host_from_url(url: str) -> str | None:
     return host
 
 
+def _acquire_storage_bearer_token(
+    creds: AzureServicePrincipalAuth | AzureDefaultAuth,
+) -> str:
+    """Acquire a bearer token for the Azure Storage audience from configured auth.
+
+    Used for OneLake / Fabric where adlfs's native SP-auth flow doesn't route
+    against the Fabric endpoint correctly. Token TTL is typically ~1 hour; for
+    longer-running pipelines this becomes a known limitation (refresh would
+    require das-cli to participate in dlt's per-request credential plumbing,
+    which is out of scope today).
+    """
+    from azure.identity import ClientSecretCredential, DefaultAzureCredential
+
+    if isinstance(creds, AzureServicePrincipalAuth):
+        credential: Any = ClientSecretCredential(
+            tenant_id=creds.tenant_id,
+            client_id=creds.client_id,
+            client_secret=creds.client_secret,
+        )
+    else:
+        credential = DefaultAzureCredential()
+    return credential.get_token(_STORAGE_SCOPE).token
+
+
+def is_fabric_url(url: str) -> bool:
+    """True for OneLake / Fabric URLs (non-standard Azure host).
+
+    Practically: any Azure URL whose host is NOT `<account>.{dfs,blob}.core.windows.net`.
+    """
+    return _account_host_from_url(url) is not None
+
+
 def build_dlt_azure_credentials(
     creds: AzureServicePrincipalAuth | AzureDefaultAuth,
     *,
     bucket_url: str,
-) -> DltAzureCredentials | AzureServicePrincipalCredentialsWithoutDefaults:
+) -> (
+    DltAzureCredentials
+    | DltAzureCredentialsWithoutDefaults
+    | AzureServicePrincipalCredentialsWithoutDefaults
+):
     """Build the dlt credentials object the filesystem destination expects.
 
-    Service-principal → `AzureServicePrincipalCredentialsWithoutDefaults`
-        (explicit values, no fallback).
-    Default          → `AzureCredentials` (DefaultAzureCredential chain — env vars,
-                                           managed identity, az CLI, dev tools).
+    Three code paths:
 
-    `azure_storage_account_name` is derived from `bucket_url`'s host and set on
-    the credentials object. dlt's config-resolver treats a None-valued field as
-    "unresolved" and falls back to env-var lookups under its own naming
-    convention (`DESTINATION__FILESYSTEM__CREDENTIALS__AZURE_STORAGE_ACCOUNT_NAME`
-    et al.) — which would otherwise mask everything we set explicitly.
+    * **OneLake / Fabric** (`onelake.dfs.fabric.microsoft.com` etc.):
+      acquire a bearer token from the configured auth and pass it as
+      `azure_storage_sas_token` on an `AzureCredentialsWithoutDefaults`
+      instance. adlfs's normal Azure-AD SP-auth flow doesn't route correctly
+      against Fabric's endpoint (returns `IncorrectEndpointError`); the
+      bearer-token-as-SAS-token path makes adlfs treat the token as an
+      opaque Authorization-header value, which Fabric accepts.
 
-    For non-Azure-public endpoints (notably OneLake's
-    `onelake.dfs.fabric.microsoft.com`), `azure_account_host` is also set so
-    dlt routes requests to the correct endpoint instead of the default
-    `<account>.dfs.core.windows.net`.
+    * **ADLS Gen2 with service-principal**: explicit SP fields on an
+      `AzureServicePrincipalCredentialsWithoutDefaults` instance — adlfs
+      handles the Azure-AD token-exchange natively for standard endpoints.
+
+    * **ADLS Gen2 with default auth**: `AzureCredentials` (DefaultAzureCredential
+      chain). dlt's `to_object_store_rs_credentials()` produces the right
+      `azure_storage_token` for the Rust deltalake writer automatically.
+
+    `azure_storage_account_name` is always set on the returned object: dlt's
+    config-resolver treats a None field as "unresolved" and triggers env-var
+    fallback under `DESTINATION__FILESYSTEM__CREDENTIALS__*` naming. We derive
+    it from the URL host.
     """
     account = _account_name_from_url(bucket_url)
     account_host = _account_host_from_url(bucket_url)
-    extra: dict[str, Any] = {"azure_storage_account_name": account}
+
     if account_host is not None:
-        extra["azure_account_host"] = account_host
+        # OneLake / Fabric. Bearer-token path.
+        token = _acquire_storage_bearer_token(creds)
+        return DltAzureCredentialsWithoutDefaults(
+            azure_storage_account_name=account,
+            azure_account_host=account_host,
+            azure_storage_sas_token=token,
+        )
+
+    # Standard ADLS Gen2.
     if isinstance(creds, AzureServicePrincipalAuth):
         return AzureServicePrincipalCredentialsWithoutDefaults(
             azure_tenant_id=creds.tenant_id,
             azure_client_id=creds.client_id,
             azure_client_secret=creds.client_secret,
-            **extra,
+            azure_storage_account_name=account,
         )
-    # AzureDefaultAuth — dlt's AzureCredentials wraps DefaultAzureCredential.
-    return DltAzureCredentials(**extra)
+    return DltAzureCredentials(azure_storage_account_name=account)
+
+
+def build_deltalake_storage_options(
+    bucket_url: str, dlt_creds: object | None
+) -> dict[str, str] | None:
+    """Build `deltalake_storage_options` for Fabric URLs.
+
+    Returns None for standard ADLS Gen2 — dlt's typed-credentials auto-bridge
+    is sufficient (see ADR-0020 Decision D).
+
+    For OneLake / Fabric, returns `{"use_fabric_endpoint": "true", "bearer_token": <token>}`.
+    `use_fabric_endpoint` is honored by the Rust `object_store` crate via the
+    deltalake Python wrapper; it switches the endpoint construction to use
+    `<workspace>@onelake.dfs.fabric.microsoft.com` instead of the default
+    `<account>.dfs.core.windows.net`. `bearer_token` is the same token we
+    handed adlfs on the credentials object, so both Python and Rust paths
+    authenticate against Fabric the same way.
+    """
+    if not is_fabric_url(bucket_url):
+        return None
+    sas_token = getattr(dlt_creds, "azure_storage_sas_token", None)
+    opts: dict[str, str] = {"use_fabric_endpoint": "true"}
+    if sas_token:
+        # dlt may store TSecretValue (a subclass of str) — coerce to plain str.
+        opts["bearer_token"] = str(sas_token)
+    return opts
 
 
 def _adlfs_storage_options(
