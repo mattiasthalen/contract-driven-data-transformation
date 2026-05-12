@@ -77,6 +77,141 @@ After `das ingest`:
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
 - contract-enforced staging tables live in `./das.duckdb`
 
+## Example workspace
+
+After `das init` and `das source add --type odata ...`, the workspace looks
+like this — the `das.yaml` is the workspace config; `_source.yml` is the
+per-source connection; the `.odcs.yaml` file is the contract you'd typically
+hand-edit after `das contract bootstrap`.
+
+```text
+.
+├── das.yaml
+├── .env
+└── contracts/
+    └── adventureworks/
+        ├── _source.yml
+        └── products.odcs.yaml
+```
+
+**`das.yaml`** — workspace config written by `das init`. (For DuckLake or
+Delta targets, see ADR-0016 / ADR-0017.)
+
+```yaml
+target:
+  destination: duckdb
+  credentials:
+    database: "{{ env_var('DAS_TARGET_DB', './das.duckdb') }}"
+
+landing:
+  bucket_url: "{{ env_var('DAS_LANDING_URL', './landing') }}"
+  credentials: {}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das          # set to null (or omit) for no prefix; dataset = source name
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+```
+
+**`contracts/adventureworks/_source.yml`** — per-source connection written
+by `das source add`. (ADR-0005 covers the contract/source split; ADR-0007
+covers secrets via `env_var`.)
+
+```yaml
+type: odata
+endpoint: https://demodata.grapecity.com/adventureworks/odata/v1
+spec:
+  kind: odata
+  metadata_url: https://demodata.grapecity.com/adventureworks/odata/v1/$metadata
+auth:
+  type: none
+ownership:
+  team: data-platform
+```
+
+**`contracts/adventureworks/products.odcs.yaml`** — ODCS v3 contract,
+post-edit. Defines the projected schema, primary key, and a `das.cursor`
+for incremental extraction. (ADR-0011, ADR-0014 cover the `das.*`
+namespace.)
+
+```yaml
+apiVersion: v3.0.0
+kind: DataContract
+id: adventureworks.products
+name: Products
+version: 0.1.0
+status: draft
+info: { title: Products, owner: data-platform }
+schema:
+  - name: products
+    physicalName: products
+    physicalType: table
+    properties:
+      - { name: product_id, physicalName: ProductId, logicalType: integer,
+          physicalType: bigint, required: true, primaryKey: true }
+      - { name: name, physicalName: Name, logicalType: string, required: true }
+      - { name: modified_at, physicalName: ModifiedDate, logicalType: timestamp }
+customProperties:
+  - { property: das.cursor, value: modified_at }
+```
+
+### Other source shapes
+
+Only `_source.yml` varies per source type. The `das.yaml` workspace config
+and the contract shape are the same regardless of source.
+
+**OpenAPI / REST** — produced by `das source add --type openapi --url
+https://api.example.com/v1`:
+
+```yaml
+type: openapi
+endpoint: https://api.example.com/v1
+spec:
+  kind: openapi
+  swagger_url: https://api.example.com/v1/swagger.json
+auth:
+  type: none
+ownership:
+  team: data-platform
+```
+
+Resource contracts under OpenAPI sources need an extra `das.endpoint`
+custom property so the extractor knows which path to hit and how to
+unwrap the response. (ADR-0014, ADR-0015.)
+
+```yaml
+customProperties:
+  - property: das.endpoint
+    value:
+      path: /Customers
+      response_path: $.value
+```
+
+**SQL** — produced by `das source add --type sql --url
+"oracle+oracledb://oracle-host:1521/?service_name=XEPDB1"`. Credentials
+are templated into the URL via `env_var`; the matching `.env` block is
+written by the same command. (ADR-0018.)
+
+```yaml
+type: sql
+endpoint: "oracle+oracledb://{{ env_var('FINANCE__USERNAME') }}:{{ env_var('FINANCE__PASSWORD') }}@oracle-host:1521/?service_name=XEPDB1"
+spec:
+  kind: sql
+auth:
+  type: none
+ownership:
+  team: data-platform
+```
+
 ## Concepts
 
 - **Contract** — an [ODCS v3](https://bitol-io.github.io/open-data-contract-standard/)
