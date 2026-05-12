@@ -347,3 +347,106 @@ def test_acquire_storage_bearer_token_is_public(monkeypatch: pytest.MonkeyPatch)
 
     assert hasattr(ac_mod, "acquire_storage_bearer_token")
     assert callable(ac_mod.acquire_storage_bearer_token)
+
+
+def test_open_sql_client_installs_secret_for_onelake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OneLake bucket_url + azure creds → executes CREATE OR REPLACE SECRET."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    # Mock token acquisition — no real Azure call.
+    monkeypatch.setattr(ac_mod, "acquire_storage_bearer_token", lambda creds: "fake-jwt-token")
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+
+    with open_sql_client(
+        fake_pipeline,
+        bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables",
+        azure=sp,
+    ) as c:
+        assert c is fake_client
+
+    # Exactly one execute_sql call, with the OneLake CREATE SECRET.
+    assert fake_client.execute_sql.call_count == 1
+    sql_arg = fake_client.execute_sql.call_args[0][0]
+    assert "CREATE OR REPLACE SECRET das_fabric_" in sql_arg
+    assert "ACCESS_TOKEN 'fake-jwt-token'" in sql_arg
+    assert "ACCOUNT_NAME 'onelake'" in sql_arg
+
+
+def test_open_sql_client_noop_for_adls_gen2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Standard ADLS Gen2 → no CREATE SECRET issued (dlt's native secret works)."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    # Token helper should NOT be called for non-Fabric URLs; trip-wire it.
+    monkeypatch.setattr(
+        ac_mod,
+        "acquire_storage_bearer_token",
+        lambda creds: pytest.fail("token should not be acquired for ADLS Gen2"),
+    )
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+
+    with open_sql_client(
+        fake_pipeline,
+        bucket_url="abfss://lake@acct.dfs.core.windows.net/warehouse",
+        azure=sp,
+    ) as c:
+        assert c is fake_client
+
+    assert fake_client.execute_sql.call_count == 0
+
+
+def test_open_sql_client_noop_for_no_bucket_url() -> None:
+    """bucket_url=None (duckdb / ducklake destination) → pass-through."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    with open_sql_client(fake_pipeline, bucket_url=None, azure=None) as c:
+        assert c is fake_client
+
+    assert fake_client.execute_sql.call_count == 0
+
+
+def test_open_sql_client_noop_when_azure_is_none() -> None:
+    """Local Delta (`./das_delta`) → pass-through."""
+    from unittest.mock import MagicMock
+
+    from das_cli.dlt_glue.azure_credentials import open_sql_client
+
+    fake_client = MagicMock()
+    fake_pipeline = MagicMock()
+    fake_pipeline.sql_client.return_value.__enter__.return_value = fake_client
+    fake_pipeline.sql_client.return_value.__exit__.return_value = False
+
+    with open_sql_client(fake_pipeline, bucket_url="./das_delta", azure=None) as c:
+        assert c is fake_client
+
+    assert fake_client.execute_sql.call_count == 0

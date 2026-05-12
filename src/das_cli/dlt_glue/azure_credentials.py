@@ -9,8 +9,10 @@ instances and the adlfs kwargs.
 
 from __future__ import annotations
 
+import contextlib
 import re
-from typing import Any, cast
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
 from dlt.common.configuration.specs import (
@@ -24,6 +26,9 @@ from dlt.common.configuration.specs import (
 )
 
 from das_cli.models.das_yaml import AzureDefaultAuth, AzureServicePrincipalAuth
+
+if TYPE_CHECKING:
+    import dlt
 
 _STORAGE_SCOPE = "https://storage.azure.com/.default"
 
@@ -270,6 +275,49 @@ def _build_fabric_secret_sql(*, bucket_url: str, token: str) -> str:
         f"    SCOPE '{scope}'\n"
         f")"
     )
+
+
+def _install_fabric_duckdb_secret(
+    client: Any,
+    *,
+    bucket_url: str,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth,
+) -> None:
+    """Issue CREATE OR REPLACE SECRET against the DuckDB connection dlt opened.
+
+    Overwrites dlt's malformed CONNECTION_STRING secret (which dlt emits because
+    das-cli passes AzureCredentialsWithoutDefaults with a placeholder SAS to
+    satisfy dlt's config-resolver — see ADR-0020). The new secret carries a
+    real bearer token and routes via ACCOUNT_NAME='onelake'.
+    """
+    token = acquire_storage_bearer_token(azure)
+    sql = _build_fabric_secret_sql(bucket_url=bucket_url, token=token)
+    client.execute_sql(sql)
+
+
+@contextlib.contextmanager
+def open_sql_client(
+    pipeline: dlt.Pipeline,
+    *,
+    bucket_url: str | None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+) -> Iterator[Any]:
+    """`pipeline.sql_client()` with Fabric-aware DuckDB auth. See issue #55.
+
+    For Fabric URLs (and only for Fabric URLs), issues CREATE OR REPLACE
+    SECRET TYPE AZURE PROVIDER ACCESS_TOKEN inside the opened sql_client
+    context, before yielding. For non-Fabric URLs, non-Azure URLs, and
+    destinations that don't pass a bucket_url (duckdb/ducklake), this is a
+    pass-through wrapper around `pipeline.sql_client()`.
+
+    Token TTL is ~1h (same shape as the deltalake_storage_options bearer_token
+    constraint already documented in ADR-0020 Consequences). Long-running
+    pipelines that hold a sql_client across that boundary are out of scope.
+    """
+    with pipeline.sql_client() as client:
+        if bucket_url and azure and is_fabric_url(bucket_url):
+            _install_fabric_duckdb_secret(client, bucket_url=bucket_url, azure=azure)
+        yield client
 
 
 def _adlfs_storage_options(
