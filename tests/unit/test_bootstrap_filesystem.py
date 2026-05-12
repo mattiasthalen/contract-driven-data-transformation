@@ -83,3 +83,111 @@ def test_empty_csv_emits_contract_with_no_properties(tmp_path: Path) -> None:
     contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
     assert len(contracts) == 1
     assert contracts[0].contract.primary_schema.properties == []
+
+
+def test_emits_one_contract_per_sheet(tmp_path: Path) -> None:
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    ws_c = wb.create_sheet("Customers")
+    ws_c.append(["id", "name"])
+    ws_o = wb.create_sheet("Orders")
+    ws_o.append(["order_id", "amount"])
+    wb.save(tmp_path / "wb.xlsx")
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    names = sorted(c.resource_name for c in contracts)
+    assert names == ["wb__customers", "wb__orders"]
+
+
+def test_xlsx_columns_taken_from_header(tmp_path: Path) -> None:
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    ws = wb.create_sheet("Customers")
+    ws.append(["id", "name", "email"])
+    ws.append([1, "Alice", "a@x"])
+    wb.save(tmp_path / "wb.xlsx")
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    schema = contracts[0].contract.primary_schema
+    assert [p.name for p in schema.properties] == ["id", "name", "email"]
+
+
+def test_xlsx_types_default_to_string(tmp_path: Path) -> None:
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    ws = wb.create_sheet("Customers")
+    ws.append(["id", "name"])
+    ws.append([1, "Alice"])
+    wb.save(tmp_path / "wb.xlsx")
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    types = [p.logicalType for p in contracts[0].contract.primary_schema.properties]
+    assert types == ["string", "string"]
+
+
+def test_xlsx_spec_ref_carries_sheet_and_filename(tmp_path: Path) -> None:
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    wb.create_sheet("Customers").append(["id"])
+    wb.save(tmp_path / "Q1-Export.xlsx")
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    spec_ref = get_das_value(
+        contracts[0].contract.custom_properties, "das.spec_ref"
+    )
+    assert spec_ref == {
+        "kind": "filesystem",
+        "format": "excel",
+        "path": "Q1-Export.xlsx",
+        "sheet": "Customers",
+    }
+
+
+def test_xlsx_resource_name_is_workbook_stem_plus_sheet(tmp_path: Path) -> None:
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    wb.create_sheet("OrderItems").append(["id"])
+    wb.save(tmp_path / "CustomerOrders.xlsx")
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    assert contracts[0].resource_name == "customer_orders__order_items"
+
+
+def test_xlsx_skips_empty_sheet(tmp_path: Path) -> None:
+    """A sheet with no header row produces a contract with empty properties.
+
+    Bootstrap emits the contract anyway so the user can see it exists; the
+    validator will then flag the empty schema if they try to ingest.
+    """
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    wb.create_sheet("Empty")
+    wb.save(tmp_path / "wb.xlsx")
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    assert len(contracts) == 1
+    assert contracts[0].contract.primary_schema.properties == []

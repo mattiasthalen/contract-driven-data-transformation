@@ -49,7 +49,9 @@ def bootstrap_filesystem_contracts(
         suffix = path.suffix.lower()
         if suffix == ".csv":
             out.append(_build_csv_contract(path, source_name=source_name))
-        # excel/xml/qvd dispatch lands in their follow-up plans under ADR-0022.
+        elif suffix == ".xlsx":
+            out.extend(_build_excel_contracts(path, source_name=source_name))
+        # xml/qvd dispatch lands in their follow-up plans under ADR-0022.
     return out
 
 
@@ -100,3 +102,87 @@ def _read_csv_header(file_path: Path) -> list[str]:
         except StopIteration:
             return []
     return [col.strip() for col in header if col.strip()]
+
+
+def _build_excel_contracts(
+    file_path: Path, *, source_name: str
+) -> list[LoadedContract]:
+    """Yield one LoadedContract per (workbook, sheet) in `file_path`.
+
+    Resource name = "<workbook_stem>__<sheet>" snake-cased so multi-workbook
+    sources with the same sheet name don't collide.
+    """
+    import openpyxl
+
+    workbook_stem = snake_case(file_path.stem)
+    wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+    out: list[LoadedContract] = []
+    try:
+        for sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+            columns = _read_xlsx_header(ws)
+            out.append(
+                _make_excel_contract(
+                    file_path=file_path,
+                    sheet_name=sheet_name,
+                    workbook_stem=workbook_stem,
+                    columns=columns,
+                    source_name=source_name,
+                )
+            )
+    finally:
+        wb.close()
+    return out
+
+
+def _read_xlsx_header(ws: object) -> list[str]:
+    """Pull the first row as column names. Empty sheet → []."""
+    # `ws` is openpyxl's read-only worksheet; typed loosely so we can defer
+    # importing openpyxl at module level (it's only required when xlsx files
+    # are present).
+    for raw in ws.iter_rows(values_only=True, max_row=1):  # type: ignore[attr-defined]
+        return [str(c).strip() for c in raw if c is not None and str(c).strip()]
+    return []
+
+
+def _make_excel_contract(
+    *,
+    file_path: Path,
+    sheet_name: str,
+    workbook_stem: str,
+    columns: list[str],
+    source_name: str,
+) -> LoadedContract:
+    resource_name = f"{workbook_stem}__{snake_case(sheet_name)}"
+    properties = [OdcsProperty(name=col, logicalType="string") for col in columns]
+    spec_ref_value = {
+        "kind": "filesystem",
+        "format": "excel",
+        "path": file_path.name,
+        "sheet": sheet_name,
+    }
+    contract = OdcsContract(
+        apiVersion="v3.0.0",
+        kind="DataContract",
+        id=f"{source_name}.{resource_name}",
+        name=resource_name,
+        version="0.1.0",
+        status="draft",
+        info=OdcsInfo(title=resource_name, owner="data-platform"),
+        schema=[
+            OdcsSchema(
+                name=resource_name,
+                physicalName=resource_name,
+                physicalType="table",
+                properties=properties,
+            )
+        ],
+        customProperties=[
+            CustomProperty(property="das.spec_ref", value=spec_ref_value)
+        ],
+    )
+    return LoadedContract(
+        path=Path(f"{resource_name}.odcs.yaml"),
+        resource_name=resource_name,
+        contract=contract,
+    )
