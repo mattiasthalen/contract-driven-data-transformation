@@ -210,7 +210,7 @@ def test_filesystem_spec_ref_required(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: none\nauth:\n  type: none\n",
+        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
         contract_yaml=_contract_yaml_no_spec_ref(),
     )
     issues = validate_workspace(tmp_path / "das.yaml")
@@ -227,7 +227,7 @@ def test_filesystem_spec_ref_format_dispatch(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: none\nauth:\n  type: none\n",
+        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
         contract_yaml=contract,
     )
     issues = validate_workspace(tmp_path / "das.yaml")
@@ -247,7 +247,7 @@ def test_filesystem_inject_column_must_exist(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: none\nauth:\n  type: none\n",
+        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
         contract_yaml=contract,
     )
     issues = validate_workspace(tmp_path / "das.yaml")
@@ -271,7 +271,7 @@ def test_filesystem_inject_with_declared_column_passes(tmp_path: Path) -> None:
     _seed_workspace(
         tmp_path,
         source_name="files",
-        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: none\nauth:\n  type: none\n",
+        source_yml="type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n",
         contract_yaml=contract,
     )
     issues = validate_workspace(tmp_path / "das.yaml")
