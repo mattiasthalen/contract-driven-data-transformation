@@ -42,7 +42,6 @@ endpoint with a valid Bearer header.
 ADR-0020 is superseded so this ADR records both the Azure landing + Delta
 decisions and the DuckDB read-back decision in one place.
 
-[i2055]: https://github.com/dlt-hub/dlt/issues/2055
 [adlfs486]: https://github.com/fsspec/adlfs/issues/486
 
 ## Decision
