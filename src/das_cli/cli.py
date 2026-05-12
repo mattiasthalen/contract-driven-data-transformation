@@ -351,6 +351,15 @@ def source_add(
         if url_err is not None:
             die(url_err, code=USAGE)
 
+    if type_ == "filesystem" and auth != "none":
+        # See ADR-0022: filesystem credentials flow through dlt's filesystem
+        # config (env vars), not the per-source auth block.
+        die(
+            "--auth is not used for filesystem sources; blob credentials flow "
+            "through dlt's filesystem config (env vars).",
+            code=USAGE,
+        )
+
     src_dir = Path("contracts") / name
     if src_dir.exists():
         die(f"Source already exists at {src_dir}", code=GENERIC)
