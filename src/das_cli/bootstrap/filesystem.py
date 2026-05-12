@@ -104,9 +104,7 @@ def _read_csv_header(file_path: Path) -> list[str]:
     return [col.strip() for col in header if col.strip()]
 
 
-def _build_excel_contracts(
-    file_path: Path, *, source_name: str
-) -> list[LoadedContract]:
+def _build_excel_contracts(file_path: Path, *, source_name: str) -> list[LoadedContract]:
     """Yield one LoadedContract per (workbook, sheet) in `file_path`.
 
     Resource name = "<workbook_stem>__<sheet>" snake-cased so multi-workbook
@@ -177,9 +175,7 @@ def _make_excel_contract(
                 properties=properties,
             )
         ],
-        customProperties=[
-            CustomProperty(property="das.spec_ref", value=spec_ref_value)
-        ],
+        customProperties=[CustomProperty(property="das.spec_ref", value=spec_ref_value)],
     )
     return LoadedContract(
         path=Path(f"{resource_name}.odcs.yaml"),

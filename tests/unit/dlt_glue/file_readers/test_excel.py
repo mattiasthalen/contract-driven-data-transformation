@@ -102,9 +102,7 @@ def test_inject_basename_and_sheet(tmp_path: Path) -> None:
             _spec(inject={"source_file": "basename", "source_sheet": "sheet"}),
         )
     )
-    assert out == [
-        {"id": 1, "source_file": "march-export.xlsx", "source_sheet": "Customers"}
-    ]
+    assert out == [{"id": 1, "source_file": "march-export.xlsx", "source_sheet": "Customers"}]
 
 
 def test_empty_sheet_yields_nothing(tmp_path: Path) -> None:

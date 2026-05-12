@@ -96,9 +96,7 @@ def test_emits_one_contract_per_sheet(tmp_path: Path) -> None:
     ws_o.append(["order_id", "amount"])
     wb.save(tmp_path / "wb.xlsx")
 
-    contracts = bootstrap_filesystem_contracts(
-        _scfg(str(tmp_path)), source_name="files"
-    )
+    contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
     names = sorted(c.resource_name for c in contracts)
     assert names == ["wb__customers", "wb__orders"]
 
@@ -113,9 +111,7 @@ def test_xlsx_columns_taken_from_header(tmp_path: Path) -> None:
     ws.append([1, "Alice", "a@x"])
     wb.save(tmp_path / "wb.xlsx")
 
-    contracts = bootstrap_filesystem_contracts(
-        _scfg(str(tmp_path)), source_name="files"
-    )
+    contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
     schema = contracts[0].contract.primary_schema
     assert [p.name for p in schema.properties] == ["id", "name", "email"]
 
@@ -130,9 +126,7 @@ def test_xlsx_types_default_to_string(tmp_path: Path) -> None:
     ws.append([1, "Alice"])
     wb.save(tmp_path / "wb.xlsx")
 
-    contracts = bootstrap_filesystem_contracts(
-        _scfg(str(tmp_path)), source_name="files"
-    )
+    contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
     types = [p.logicalType for p in contracts[0].contract.primary_schema.properties]
     assert types == ["string", "string"]
 
@@ -145,12 +139,8 @@ def test_xlsx_spec_ref_carries_sheet_and_filename(tmp_path: Path) -> None:
     wb.create_sheet("Customers").append(["id"])
     wb.save(tmp_path / "Q1-Export.xlsx")
 
-    contracts = bootstrap_filesystem_contracts(
-        _scfg(str(tmp_path)), source_name="files"
-    )
-    spec_ref = get_das_value(
-        contracts[0].contract.custom_properties, "das.spec_ref"
-    )
+    contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
+    spec_ref = get_das_value(contracts[0].contract.custom_properties, "das.spec_ref")
     assert spec_ref == {
         "kind": "filesystem",
         "format": "excel",
@@ -167,9 +157,7 @@ def test_xlsx_resource_name_is_workbook_stem_plus_sheet(tmp_path: Path) -> None:
     wb.create_sheet("OrderItems").append(["id"])
     wb.save(tmp_path / "CustomerOrders.xlsx")
 
-    contracts = bootstrap_filesystem_contracts(
-        _scfg(str(tmp_path)), source_name="files"
-    )
+    contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
     assert contracts[0].resource_name == "customer_orders__order_items"
 
 
@@ -186,8 +174,6 @@ def test_xlsx_skips_empty_sheet(tmp_path: Path) -> None:
     wb.create_sheet("Empty")
     wb.save(tmp_path / "wb.xlsx")
 
-    contracts = bootstrap_filesystem_contracts(
-        _scfg(str(tmp_path)), source_name="files"
-    )
+    contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
     assert len(contracts) == 1
     assert contracts[0].contract.primary_schema.properties == []

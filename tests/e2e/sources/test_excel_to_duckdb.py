@@ -33,9 +33,7 @@ def _stage_workbook(data_dir: Path) -> None:
     wb.save(data_dir / "Q1-2024.xlsx")
 
 
-def test_xlsx_multi_sheet_to_duckdb_with_provenance(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_xlsx_multi_sheet_to_duckdb_with_provenance(workspace: Path, cli_runner: CliRunner) -> None:
     """Multi-sheet workbook: each sheet becomes its own staging table."""
 
     data_dir = workspace / "data"
@@ -152,12 +150,11 @@ def test_xlsx_multi_sheet_to_duckdb_with_provenance(
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
         cust = db.execute(
-            'SELECT customer_id, name, signup_month, source_file, source_sheet '
+            "SELECT customer_id, name, signup_month, source_file, source_sheet "
             'FROM "das__files".q1_2024__customers ORDER BY customer_id'
         ).fetchall()
         ords = db.execute(
-            'SELECT order_id, customer_id FROM "das__files".q1_2024__orders '
-            "ORDER BY order_id"
+            'SELECT order_id, customer_id FROM "das__files".q1_2024__orders ' "ORDER BY order_id"
         ).fetchall()
     finally:
         db.close()

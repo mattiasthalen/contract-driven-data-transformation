@@ -41,8 +41,7 @@ def read_rows(file_item: Any, spec_ref: FilesystemSpecRef) -> Iterator[dict[str,
         try:
             if sheet_name not in wb.sheetnames:
                 raise KeyError(
-                    f"Sheet {sheet_name!r} not in workbook. "
-                    f"Available: {wb.sheetnames}"
+                    f"Sheet {sheet_name!r} not in workbook. " f"Available: {wb.sheetnames}"
                 )
             ws = wb[sheet_name]
 
