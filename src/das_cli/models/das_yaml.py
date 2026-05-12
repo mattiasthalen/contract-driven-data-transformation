@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -62,3 +62,48 @@ class DasConfig(BaseModel):
     contracts: ContractsConfig = Field(default_factory=ContractsConfig)
     dataset: DatasetConfig = Field(default_factory=DatasetConfig)
     defaults: DefaultsConfig = Field(default_factory=DefaultsConfig)
+
+
+class AzureServicePrincipalAuth(BaseModel):
+    """Explicit Azure AD service-principal credentials. See ADR-0020 Decision B."""
+    model_config = ConfigDict(extra="forbid")
+    auth: Literal["service_principal"]
+    tenant_id: str
+    client_id: str
+    client_secret: str
+
+
+class AzureDefaultAuth(BaseModel):
+    """DefaultAzureCredential chain (env vars / managed identity / az CLI / dev tools).
+    See ADR-0020 Decision B."""
+    model_config = ConfigDict(extra="forbid")
+    auth: Literal["default"]
+
+
+AzureCredentials = Annotated[
+    AzureServicePrincipalAuth | AzureDefaultAuth,
+    Field(discriminator="auth"),
+]
+
+
+_AZURE_SCHEMES: tuple[str, ...] = ("az://", "abfs://", "abfss://")
+
+
+def is_azure_url(url: str) -> bool:
+    """True for Azure Blob File System URLs (ADLS Gen2 + OneLake). See ADR-0020 Decision A."""
+    return url.startswith(_AZURE_SCHEMES)
+
+
+def _parse_azure_credentials(
+    creds: dict[str, Any], bucket_url: str
+) -> AzureServicePrincipalAuth | AzureDefaultAuth | None:
+    """Return a typed AzureCredentials when bucket_url is Azure, else None.
+
+    Empty creds on an Azure URL raises ValidationError (discriminator missing).
+    See ADR-0020 Decision B: auth is required for Azure URLs."""
+    if not is_azure_url(bucket_url):
+        return None
+    # Use a TypeAdapter so the discriminated union validates from a plain dict.
+    from pydantic import TypeAdapter
+
+    return TypeAdapter(AzureCredentials).validate_python(creds)
