@@ -5,8 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Any
 
+from das_cli.dlt_glue.azure_credentials import open_sql_client
+
 if TYPE_CHECKING:
     import dlt
+
+    from das_cli.models.das_yaml import AzureDefaultAuth, AzureServicePrincipalAuth
 
 
 class ChangeDetectionFilter:
@@ -36,12 +40,19 @@ def load_latest_hash(
     dataset: str,
     table: str,
     primary_key: list[str],
+    bucket_url: str | None = None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None = None,
 ) -> dict[tuple[Any, ...], str]:
     """Latest `_row_hash` per primary key, queried via the destination's SQL client.
 
     Returns an empty dict if the dataset/table doesn't exist yet (first load).
     Destination-agnostic — works for any dlt destination that exposes
     `pipeline.sql_client()`. See ADR-0016.
+
+    For OneLake-backed Delta destinations, `bucket_url` + `azure` must be
+    supplied so the DuckDB Azure secret can be installed before the SELECT
+    runs (issue #55). Other destinations leave both as None; the underlying
+    helper is a pass-through in that case.
     """
     from dlt.destinations.exceptions import DatabaseUndefinedRelation
 
@@ -52,7 +63,7 @@ def load_latest_hash(
     QUALIFY ROW_NUMBER() OVER (PARTITION BY {pk_cols} ORDER BY _dlt_load_id DESC) = 1
     """
     try:
-        with pipeline.sql_client() as client:
+        with open_sql_client(pipeline, bucket_url=bucket_url, azure=azure) as client:
             rows = client.execute_sql(sql) or []
     except DatabaseUndefinedRelation:
         return {}
