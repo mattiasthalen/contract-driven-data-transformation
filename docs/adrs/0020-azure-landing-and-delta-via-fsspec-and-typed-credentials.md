@@ -1,6 +1,6 @@
 # 0020. Azure landing and Delta destination via fsspec + typed dlt credentials
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Date:** 2026-05-12
 - **Deciders:** mattiasthalen
 
