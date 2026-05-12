@@ -1,0 +1,217 @@
+"""End-to-end edge: AdventureWorks → Azure landing → Delta on Azure.
+
+Opt-in. Gated by DAS_E2E_AZURE_BUCKET_URL + the three AZURE_* SP env
+vars. Run with: uv run pytest tests/e2e/destinations/test_delta_azure.py -m e2e -v
+
+See ADR-0020. The base bucket URL is used for both landing
+(<base>/Files/landing/<run>) and Delta (<base>/Tables/<run>) so a single
+.env entry covers both surfaces. Each test variant uses its own random
+run-id subpath so parallel runs don't collide."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from pathlib import Path
+
+import dlt
+import pytest
+from typer.testing import CliRunner
+
+from das_cli.cli import app
+from tests.e2e.conftest import require_azure_e2e
+
+
+def _azure_workspace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    auth_block: str,
+    run_id: str,
+) -> tuple[Path, str, str]:
+    """Write a das.yaml pointing at Azure landing + Delta target.
+
+    Returns (workspace_path, landing_url, target_bucket_url)."""
+    base = os.environ["DAS_E2E_AZURE_BUCKET_URL"].rstrip("/")
+    landing_url = f"{base}/Files/landing/{run_id}"
+    target_url = f"{base}/Tables/{run_id}"
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "das.yaml").write_text(
+        f"""\
+target:
+  destination: delta
+  credentials:
+    bucket_url: "{target_url}"
+{auth_block}
+landing:
+  bucket_url: "{landing_url}"
+{auth_block}
+contracts:
+  root: ./contracts
+dataset:
+  prefix: das
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+"""
+    )
+    return tmp_path, landing_url, target_url
+
+
+def _service_principal_block() -> str:
+    return """\
+    auth: service_principal
+    tenant_id: "{{ env_var('AZURE_TENANT_ID') }}"
+    client_id: "{{ env_var('AZURE_CLIENT_ID') }}"
+    client_secret: "{{ env_var('AZURE_CLIENT_SECRET') }}"
+"""
+
+
+def _default_auth_block() -> str:
+    return """\
+    auth: default
+"""
+
+
+def _azure_reader_pipeline(workspace: Path, target_url: str) -> dlt.Pipeline:
+    """Reader pipeline for Delta tables on Azure. Shares the writer's
+    pipeline_name / pipelines_dir per ADR-0017 Decision C."""
+    from das_cli.config import load_das_config
+    from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
+    from das_cli.models.das_yaml import parse_azure_credentials
+
+    cfg = load_das_config(workspace / "das.yaml")
+    azure = parse_azure_credentials(cfg.target.credentials, target_url)
+    creds = build_dlt_azure_credentials(azure) if azure else None
+
+    return dlt.pipeline(
+        pipeline_name="das_load",
+        destination=dlt.destinations.filesystem(
+            bucket_url=target_url,
+            credentials=creds,
+            enable_dataset_name_normalization=False,
+        ),
+        pipelines_dir=str(workspace / ".dlt" / "pipelines"),
+    )
+
+
+def _teardown_run(landing_url: str, target_url: str, auth_block: str) -> None:
+    """Best-effort cleanup of the per-run subtrees. Uses the same fsspec
+    plumbing as the production code."""
+    import fsspec
+
+    from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
+    from das_cli.models.das_yaml import parse_azure_credentials
+
+    # Reconstruct creds dict from the auth block string.
+    creds_dict: dict = (
+        {
+            "auth": "service_principal",
+            "tenant_id": os.environ["AZURE_TENANT_ID"],
+            "client_id": os.environ["AZURE_CLIENT_ID"],
+            "client_secret": os.environ["AZURE_CLIENT_SECRET"],
+        }
+        if "service_principal" in auth_block
+        else {"auth": "default"}
+    )
+    azure = parse_azure_credentials(creds_dict, landing_url)
+    opts = _adlfs_storage_options(azure)
+    for url in (landing_url, target_url):
+        try:
+            fs, root = fsspec.core.url_to_fs(url, **opts)
+            if fs.exists(root):
+                fs.rm(root, recursive=True)
+        except Exception:  # teardown is best-effort
+            pass
+
+
+@pytest.fixture(params=["service_principal", "default"])
+def azure_auth_block(request: pytest.FixtureRequest) -> str:
+    if request.param == "service_principal":
+        return _service_principal_block()
+    return _default_auth_block()
+
+
+def test_adventureworks_extract_load_azure(
+    azure_auth_block: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cli_runner: CliRunner,
+) -> None:
+    require_azure_e2e()
+
+    run_id = uuid.uuid4().hex[:12]
+    workspace, landing_url, target_url = _azure_workspace(
+        tmp_path, monkeypatch, auth_block=azure_auth_block, run_id=run_id
+    )
+
+    try:
+        # source add
+        result = cli_runner.invoke(
+            app,
+            [
+                "source",
+                "add",
+                "adventureworks",
+                "--type",
+                "odata",
+                "--url",
+                "https://demodata.grapecity.com/adventureworks/odata/v1",
+            ],
+        )
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        # bootstrap one resource
+        result = cli_runner.invoke(
+            app,
+            ["contract", "bootstrap", "adventureworks", "--only", "products"],
+        )
+        assert result.exit_code == 0, result.stdout + result.stderr
+        assert (workspace / "contracts" / "adventureworks" / "products.odcs.yaml").is_file()
+
+        # extract → Azure landing
+        result = cli_runner.invoke(
+            app, ["extract", "adventureworks", "--resource", "products", "--limit", "10"]
+        )
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        # load → Delta on Azure
+        result = cli_runner.invoke(app, ["load", "adventureworks", "--resource", "products"])
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        # Read back via the reader pipeline.
+        reader = _azure_reader_pipeline(workspace, target_url)
+        with reader.sql_client() as c:
+            rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
+            assert rows is not None
+            count = rows[0][0]
+            assert 1 <= count <= 10, f"row count {count} outside (0, --limit=10]"
+
+            named_rows = c.execute_sql(
+                'SELECT COUNT(*) FROM "das__adventureworks".products WHERE name IS NOT NULL'
+            )
+            assert named_rows is not None and named_rows[0][0] >= 1
+
+            stamp_rows = c.execute_sql(
+                'SELECT COUNT(*) FROM "das__adventureworks".products '
+                "WHERE _extracted_at IS NULL OR _extracted_on IS NULL "
+                "OR _loaded_at IS NULL OR _loaded_on IS NULL"
+            )
+            assert stamp_rows is not None and stamp_rows[0][0] == 0
+
+        # Second-cycle: change detection should produce zero new rows.
+        result = cli_runner.invoke(app, ["load", "adventureworks", "--resource", "products"])
+        assert result.exit_code == 0, result.stdout + result.stderr
+        reader = _azure_reader_pipeline(workspace, target_url)
+        with reader.sql_client() as c:
+            rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
+            assert rows is not None and rows[0][0] == count, (
+                "change detection should append zero rows"
+            )
+    finally:
+        _teardown_run(landing_url, target_url, azure_auth_block)
