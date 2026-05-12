@@ -3,15 +3,20 @@
 Opt-in. Gated by DAS_E2E_AZURE_BUCKET_URL + the three AZURE_* SP env
 vars. Run with: uv run pytest tests/e2e/destinations/test_delta_azure.py -m e2e -v
 
-See ADR-0020. The base bucket URL is used for both landing
-(<base>/Files/landing/<run>) and Delta (<base>/Tables/<run>) so a single
-.env entry covers both surfaces. Each test variant uses its own random
-run-id subpath so parallel runs don't collide."""
+See ADR-0020.
+
+Per-run isolation is achieved by suffixing the source name with a UTC
+timestamp (dlt's `dev_mode` convention), e.g. `adventureworks__20260512143246`.
+This puts the per-run variation at the dataset level — so paths land at
+`<base>/Tables/das__adventureworks__<ts>/<resource>/...` and Fabric's
+auto-discovery treats them as managed Delta tables. The base bucket URL
+points at `<workspace>@onelake.../<lakehouse>` with no intermediate
+run-hash directories cluttering the layout."""
 
 from __future__ import annotations
 
 import os
-import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import dlt
@@ -27,14 +32,15 @@ def _azure_workspace(
     monkeypatch: pytest.MonkeyPatch,
     *,
     auth_block: str,
-    run_id: str,
 ) -> tuple[Path, str, str]:
     """Write a das.yaml pointing at Azure landing + Delta target.
 
-    Returns (workspace_path, landing_url, target_bucket_url)."""
+    Returns (workspace_path, landing_url, target_bucket_url). Both URLs
+    point at the lakehouse root — no per-run hash subdirectory. Per-run
+    uniqueness lives in the source name (and therefore the dataset name)."""
     base = os.environ["DAS_E2E_AZURE_BUCKET_URL"].rstrip("/")
-    landing_url = f"{base}/Files/landing/{run_id}"
-    target_url = f"{base}/Tables/{run_id}"
+    landing_url = f"{base}/Files/landing"
+    target_url = f"{base}/Tables"
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "das.yaml").write_text(
@@ -101,15 +107,19 @@ def _azure_reader_pipeline(workspace: Path, target_url: str) -> dlt.Pipeline:
     )
 
 
-def _teardown_run(landing_url: str, target_url: str, auth_block: str) -> None:
-    """Best-effort cleanup of the per-run subtrees. Uses the same fsspec
-    plumbing as the production code."""
+def _teardown_run(
+    landing_url: str, target_url: str, dataset: str, source: str, auth_block: str
+) -> None:
+    """Best-effort cleanup of the per-run dataset/source subtrees.
+
+    Deletes <landing>/<source>/ and <target>/<dataset>/ only — leaves
+    sibling datasets intact (which matters when the test base URL is a
+    shared lakehouse)."""
     import fsspec
 
     from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
     from das_cli.models.das_yaml import parse_azure_credentials
 
-    # Reconstruct creds dict from the auth block string.
     creds_dict: dict = (
         {
             "auth": "service_principal",
@@ -121,10 +131,11 @@ def _teardown_run(landing_url: str, target_url: str, auth_block: str) -> None:
         else {"auth": "default"}
     )
     azure = parse_azure_credentials(creds_dict, landing_url)
-    opts = _adlfs_storage_options(azure)
-    for url in (landing_url, target_url):
+    opts = _adlfs_storage_options(azure, bucket_url=landing_url)
+    for url, leaf in ((landing_url, source), (target_url, dataset)):
+        target = f"{url.rstrip('/')}/{leaf}"
         try:
-            fs, root = fsspec.core.url_to_fs(url, **opts)
+            fs, root = fsspec.core.url_to_fs(target, **opts)
             if fs.exists(root):
                 fs.rm(root, recursive=True)
         except Exception:  # teardown is best-effort
@@ -146,9 +157,14 @@ def test_adventureworks_extract_load_azure(
 ) -> None:
     require_azure_e2e()
 
-    run_id = uuid.uuid4().hex[:12]
+    # dlt's `dev_mode` convention: append a UTC timestamp to make this run's
+    # dataset unique. Result: <base>/Tables/das__adventureworks__<ts>/products/
+    ts = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+    source = f"adventureworks__{ts}"
+    dataset = f"das__{source}"
+
     workspace, landing_url, target_url = _azure_workspace(
-        tmp_path, monkeypatch, auth_block=azure_auth_block, run_id=run_id
+        tmp_path, monkeypatch, auth_block=azure_auth_block
     )
 
     try:
@@ -158,7 +174,7 @@ def test_adventureworks_extract_load_azure(
             [
                 "source",
                 "add",
-                "adventureworks",
+                source,
                 "--type",
                 "odata",
                 "--url",
@@ -170,49 +186,49 @@ def test_adventureworks_extract_load_azure(
         # bootstrap one resource
         result = cli_runner.invoke(
             app,
-            ["contract", "bootstrap", "adventureworks", "--only", "products"],
+            ["contract", "bootstrap", source, "--only", "products"],
         )
         assert result.exit_code == 0, result.stdout + result.stderr
-        assert (workspace / "contracts" / "adventureworks" / "products.odcs.yaml").is_file()
+        assert (workspace / "contracts" / source / "products.odcs.yaml").is_file()
 
         # extract → Azure landing
         result = cli_runner.invoke(
-            app, ["extract", "adventureworks", "--resource", "products", "--limit", "10"]
+            app, ["extract", source, "--resource", "products", "--limit", "10"]
         )
         assert result.exit_code == 0, result.stdout + result.stderr
 
         # load → Delta on Azure
-        result = cli_runner.invoke(app, ["load", "adventureworks", "--resource", "products"])
+        result = cli_runner.invoke(app, ["load", source, "--resource", "products"])
         assert result.exit_code == 0, result.stdout + result.stderr
 
         # Read back via the reader pipeline.
         reader = _azure_reader_pipeline(workspace, target_url)
         with reader.sql_client() as c:
-            rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
+            rows = c.execute_sql(f'SELECT COUNT(*) FROM "{dataset}".products')
             assert rows is not None
             count = rows[0][0]
             assert 1 <= count <= 10, f"row count {count} outside (0, --limit=10]"
 
             named_rows = c.execute_sql(
-                'SELECT COUNT(*) FROM "das__adventureworks".products WHERE name IS NOT NULL'
+                f'SELECT COUNT(*) FROM "{dataset}".products WHERE name IS NOT NULL'
             )
             assert named_rows is not None and named_rows[0][0] >= 1
 
             stamp_rows = c.execute_sql(
-                'SELECT COUNT(*) FROM "das__adventureworks".products '
+                f'SELECT COUNT(*) FROM "{dataset}".products '
                 "WHERE _extracted_at IS NULL OR _extracted_on IS NULL "
                 "OR _loaded_at IS NULL OR _loaded_on IS NULL"
             )
             assert stamp_rows is not None and stamp_rows[0][0] == 0
 
         # Second-cycle: change detection should produce zero new rows.
-        result = cli_runner.invoke(app, ["load", "adventureworks", "--resource", "products"])
+        result = cli_runner.invoke(app, ["load", source, "--resource", "products"])
         assert result.exit_code == 0, result.stdout + result.stderr
         reader = _azure_reader_pipeline(workspace, target_url)
         with reader.sql_client() as c:
-            rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
+            rows = c.execute_sql(f'SELECT COUNT(*) FROM "{dataset}".products')
             assert (
                 rows is not None and rows[0][0] == count
             ), "change detection should append zero rows"
     finally:
-        _teardown_run(landing_url, target_url, azure_auth_block)
+        _teardown_run(landing_url, target_url, dataset, source, azure_auth_block)
