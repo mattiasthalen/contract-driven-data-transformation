@@ -85,3 +85,61 @@ def test_parse_extra_field_in_default_raises() -> None:
             {"auth": "default", "tenant_id": "tid"},
             "abfss://lake@acct.dfs.core.windows.net/path",
         )
+
+
+def test_build_dlt_creds_service_principal_returns_typed_class() -> None:
+    from dlt.common.configuration.specs import (
+        AzureServicePrincipalCredentialsWithoutDefaults,
+    )
+
+    from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
+
+    auth = AzureServicePrincipalAuth(
+        auth="service_principal",
+        tenant_id="tid",
+        client_id="cid",
+        client_secret="secret",
+    )
+    out = build_dlt_azure_credentials(auth)
+    assert isinstance(out, AzureServicePrincipalCredentialsWithoutDefaults)
+    assert out.azure_tenant_id == "tid"
+    assert out.azure_client_id == "cid"
+    assert out.azure_client_secret == "secret"
+
+
+def test_build_dlt_creds_default_returns_dlt_azure_credentials() -> None:
+    from dlt.common.configuration.specs import AzureCredentials as DltAzureCredentials
+
+    from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
+
+    auth = AzureDefaultAuth(auth="default")
+    out = build_dlt_azure_credentials(auth)
+    assert isinstance(out, DltAzureCredentials)
+
+
+def test_adlfs_storage_options_service_principal() -> None:
+    from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
+
+    auth = AzureServicePrincipalAuth(
+        auth="service_principal",
+        tenant_id="tid",
+        client_id="cid",
+        client_secret="secret",
+    )
+    assert _adlfs_storage_options(auth) == {
+        "tenant_id": "tid",
+        "client_id": "cid",
+        "client_secret": "secret",
+    }
+
+
+def test_adlfs_storage_options_default() -> None:
+    from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
+
+    assert _adlfs_storage_options(AzureDefaultAuth(auth="default")) == {"anon": False}
+
+
+def test_adlfs_storage_options_none() -> None:
+    from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
+
+    assert _adlfs_storage_options(None) == {}
