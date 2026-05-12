@@ -77,6 +77,93 @@ After `das ingest`:
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
 - contract-enforced staging tables live in `./das.duckdb`
 
+## Example workspace
+
+After `das init` and `das source add --type odata ...`, the workspace looks
+like this — the `das.yaml` is the workspace config; `_source.yml` is the
+per-source connection; the `.odcs.yaml` file is the contract you'd typically
+hand-edit after `das contract bootstrap`.
+
+```text
+.
+├── das.yaml
+├── .env
+└── contracts/
+    └── adventureworks/
+        ├── _source.yml
+        └── products.odcs.yaml
+```
+
+**`das.yaml`** — workspace config written by `das init`. (For DuckLake or
+Delta targets, see ADR-0016 / ADR-0017.)
+
+```yaml
+target:
+  destination: duckdb
+  credentials:
+    database: "{{ env_var('DAS_TARGET_DB', './das.duckdb') }}"
+
+landing:
+  bucket_url: "{{ env_var('DAS_LANDING_URL', './landing') }}"
+  credentials: {}
+
+contracts:
+  root: ./contracts
+
+dataset:
+  prefix: das          # set to null (or omit) for no prefix; dataset = source name
+
+defaults:
+  write_disposition: append
+  change_detection: row_hash
+  schema_contract:
+    tables: evolve
+    columns: freeze
+    data_type: freeze
+```
+
+**`contracts/adventureworks/_source.yml`** — per-source connection written
+by `das source add`. (ADR-0005 covers the contract/source split; ADR-0007
+covers secrets via `env_var`.)
+
+```yaml
+type: odata
+endpoint: https://demodata.grapecity.com/adventureworks/odata/v1
+spec:
+  kind: odata
+  metadata_url: https://demodata.grapecity.com/adventureworks/odata/v1/$metadata
+auth:
+  type: none
+ownership:
+  team: data-platform
+```
+
+**`contracts/adventureworks/products.odcs.yaml`** — ODCS v3 contract,
+post-edit. Defines the projected schema, primary key, and a `das.cursor`
+for incremental extraction. (ADR-0011, ADR-0014 cover the `das.*`
+namespace.)
+
+```yaml
+apiVersion: v3.0.0
+kind: DataContract
+id: adventureworks.products
+name: Products
+version: 0.1.0
+status: draft
+info: { title: Products, owner: data-platform }
+schema:
+  - name: products
+    physicalName: products
+    physicalType: table
+    properties:
+      - { name: product_id, physicalName: ProductId, logicalType: integer,
+          physicalType: bigint, required: true, primaryKey: true }
+      - { name: name, physicalName: Name, logicalType: string, required: true }
+      - { name: modified_at, physicalName: ModifiedDate, logicalType: timestamp }
+customProperties:
+  - { property: das.cursor, value: modified_at }
+```
+
 ## Concepts
 
 - **Contract** — an [ODCS v3](https://bitol-io.github.io/open-data-contract-standard/)
