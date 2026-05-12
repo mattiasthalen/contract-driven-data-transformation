@@ -290,3 +290,32 @@ def test_logical_for_oracle_number_scale_zero_falls_through_to_integer() -> None
     logical, physical = _logical_for(col)
     assert logical == "integer"
     assert physical is None
+
+
+def test_logical_for_generic_numeric_scale_zero_maps_to_decimal() -> None:
+    """SQLAlchemy generic Numeric(10, 0) is NOT Integer-derived — keep mapping to decimal.
+
+    This pins the fallback Numeric branch in _logical_for; without it, removing
+    that branch would silently make Numeric(10, 0) fall all the way through to
+    the `("string", None)` default.
+    """
+    from sqlalchemy import Column, Numeric
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("qty", Numeric(10, 0))
+    logical, physical = _logical_for(col)
+    assert logical == "number"
+    assert physical == "decimal(10,0)"
+
+
+def test_logical_for_generic_numeric_no_precision_scale_maps_to_number_none() -> None:
+    """Numeric() with no precision or scale → ('number', None)."""
+    from sqlalchemy import Column, Numeric
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("qty", Numeric())
+    logical, physical = _logical_for(col)
+    assert logical == "number"
+    assert physical is None
