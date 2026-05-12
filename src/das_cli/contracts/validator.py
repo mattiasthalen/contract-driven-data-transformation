@@ -180,4 +180,55 @@ def _validate_contract(
                 )
             )
 
+    # Filesystem-typed sources: validate das.spec_ref shape and required fields.
+    # See ADR-0022 and ADR-0023.
+    if source_type == "filesystem":
+        raw_spec_ref = das_props.get("das.spec_ref")
+        if raw_spec_ref is None:
+            out.append(
+                ValidationIssue(
+                    path=str(c.path),
+                    message="das.spec_ref is required for type=filesystem",
+                )
+            )
+        else:
+            from das_cli.contracts.filesystem_spec_ref import FilesystemSpecRef
+
+            try:
+                spec_ref = FilesystemSpecRef.model_validate(raw_spec_ref)
+            except ValidationError as e:
+                out.append(
+                    ValidationIssue(
+                        path=str(c.path),
+                        message=f"das.spec_ref invalid for filesystem source: {e}",
+                    )
+                )
+            else:
+                if spec_ref.format == "excel" and not spec_ref.sheet:
+                    out.append(
+                        ValidationIssue(
+                            path=str(c.path),
+                            message="sheet is required for format=excel",
+                        )
+                    )
+                if spec_ref.format == "xml" and not spec_ref.xpath:
+                    out.append(
+                        ValidationIssue(
+                            path=str(c.path),
+                            message="xpath is required for format=xml",
+                        )
+                    )
+                # inject keys must reference declared columns.
+                for col in (spec_ref.inject or {}):
+                    if col not in column_names:
+                        out.append(
+                            ValidationIssue(
+                                path=str(c.path),
+                                message=(
+                                    f"inject column '{col}' is not in the schema "
+                                    f"(declare it in properties or remove from inject)"
+                                ),
+                            )
+                        )
+
     return out
