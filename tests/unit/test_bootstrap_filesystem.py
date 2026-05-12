@@ -255,3 +255,103 @@ def test_xml_no_match_emits_empty_schema(tmp_path: Path) -> None:
     )
     assert len(contracts) == 1
     assert contracts[0].contract.primary_schema.properties == []
+
+
+def test_qvd_emits_one_contract_per_file(tmp_path: Path) -> None:
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    t = QvdTable.from_dict({"columns": ["id"], "data": [[1]]})
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    (tmp_path / "customers.qvd").write_bytes(buf.getvalue())
+    (tmp_path / "orders.qvd").write_bytes(buf.getvalue())
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    names = sorted(c.resource_name for c in contracts)
+    assert names == ["customers", "orders"]
+
+
+def test_qvd_columns_from_header(tmp_path: Path) -> None:
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    t = QvdTable.from_dict(
+        {"columns": ["customer_id", "name", "amount"], "data": [[1, "Alice", 9.95]]}
+    )
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    (tmp_path / "x.qvd").write_bytes(buf.getvalue())
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    schema = contracts[0].contract.primary_schema
+    assert [p.name for p in schema.properties] == ["customer_id", "name", "amount"]
+
+
+def test_qvd_types_inferred_from_value_classes(tmp_path: Path) -> None:
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    # IntegerValue → integer, StringValue → string, DoubleValue → number.
+    t = QvdTable.from_dict(
+        {"columns": ["id", "name", "amount"], "data": [[1, "Alice", 9.95]]}
+    )
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    (tmp_path / "x.qvd").write_bytes(buf.getvalue())
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    types = {p.name: p.logicalType for p in contracts[0].contract.primary_schema.properties}
+    assert types == {"id": "integer", "name": "string", "amount": "number"}
+
+
+def test_qvd_unknown_type_falls_back_to_string(tmp_path: Path) -> None:
+    """When the first cell of a column is None (no value class), default to string."""
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    t = QvdTable.from_dict({"columns": ["maybe"], "data": [[None], [None]]})
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    (tmp_path / "x.qvd").write_bytes(buf.getvalue())
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    types = [p.logicalType for p in contracts[0].contract.primary_schema.properties]
+    assert types == ["string"]
+
+
+def test_qvd_spec_ref_records_filename(tmp_path: Path) -> None:
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    from das_cli.contracts.custom_properties import get_das_value
+
+    t = QvdTable.from_dict({"columns": ["id"], "data": [[1]]})
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    (tmp_path / "Q1-Sales.qvd").write_bytes(buf.getvalue())
+
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files"
+    )
+    spec_ref = get_das_value(
+        contracts[0].contract.custom_properties, "das.spec_ref"
+    )
+    assert spec_ref == {
+        "kind": "filesystem",
+        "format": "qvd",
+        "path": "Q1-Sales.qvd",
+    }

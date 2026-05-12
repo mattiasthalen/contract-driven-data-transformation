@@ -28,12 +28,12 @@ def bootstrap_filesystem_contracts(
 ) -> list[LoadedContract]:
     """Walk `scfg.endpoint` and emit one ODCS contract per discoverable file.
 
-    Plan #1 supports CSV; Plan #2 supports Excel; Plan #3 supports XML.
-    QVD discovery lands in Plan #4.
+    Supports CSV (Plan #1), Excel (Plan #2), XML (Plan #3), and QVD
+    (Plan #4) — the complete ADR-0022 umbrella.
 
     `xpath` (optional) is the XPath expression used to extract records from
     each .xml file. Required only if the endpoint contains .xml files;
-    csv/xlsx don't use it.
+    csv/xlsx/qvd don't use it.
 
     Local paths only at the moment; blob endpoints (`az://`, `s3://`) require
     fsspec wiring and are deferred to a follow-up.
@@ -62,7 +62,8 @@ def bootstrap_filesystem_contracts(
             if not xpath:
                 raise ValueError("--xpath is required for filesystem bootstrap with .xml files")
             out.append(_build_xml_contract(path, source_name=source_name, xpath=xpath))
-        # qvd dispatch lands in its follow-up plan under ADR-0022.
+        elif suffix == ".qvd":
+            out.append(_build_qvd_contract(path, source_name=source_name))
     return out
 
 
@@ -257,3 +258,92 @@ def _read_xml_columns(file_path: Path, *, xpath: str) -> list[str]:
             elem.clear()
             return cols
     return []
+
+
+def _build_qvd_contract(file_path: Path, *, source_name: str) -> LoadedContract:
+    """Emit one LoadedContract for a .qvd file by inspecting the first chunk.
+
+    Unlike csv/excel/xml (types default to `string`), QVD's metadata header
+    carries real types — we infer per-column logicalType from the value
+    classes pyqvd returns for the first data row. Empty tables default to
+    `string` (no values to inspect).
+    """
+    resource_name = snake_case(file_path.stem)
+
+    columns, types = _read_qvd_columns_and_types(file_path)
+    properties = [
+        OdcsProperty(name=col, logicalType=t)  # type: ignore[arg-type]
+        for col, t in zip(columns, types, strict=False)
+    ]
+    spec_ref_value = {
+        "kind": "filesystem",
+        "format": "qvd",
+        "path": file_path.name,
+    }
+    contract = OdcsContract(
+        apiVersion="v3.0.0",
+        kind="DataContract",
+        id=f"{source_name}.{resource_name}",
+        name=resource_name,
+        version="0.1.0",
+        status="draft",
+        info=OdcsInfo(title=resource_name, owner="data-platform"),
+        schema=[
+            OdcsSchema(
+                name=resource_name,
+                physicalName=resource_name,
+                physicalType="table",
+                properties=properties,
+            )
+        ],
+        customProperties=[
+            CustomProperty(property="das.spec_ref", value=spec_ref_value)
+        ],
+    )
+    return LoadedContract(
+        path=Path(f"{resource_name}.odcs.yaml"),
+        resource_name=resource_name,
+        contract=contract,
+    )
+
+
+def _read_qvd_columns_and_types(file_path: Path) -> tuple[list[str], list[str]]:
+    """Return (column_names, logical_types) from a .qvd file's first chunk."""
+    from pyqvd import QvdTable
+
+    # chunk_size=1 keeps memory tiny; we only need one row to type-infer.
+    chunks = QvdTable.from_qvd(file_path, chunk_size=1)
+    columns: list[str] = []
+    types: list[str] = []
+    for chunk in chunks:  # type: ignore[union-attr]
+        columns = list(chunk.columns)
+        if not chunk.data:
+            # First chunk has no rows — empty table; default all types to string.
+            types = ["string"] * len(columns)
+        else:
+            first_row = chunk.data[0]
+            types = [_qvd_logical_type(cell) for cell in first_row]
+        break  # one chunk is enough to derive the schema
+    return columns, types
+
+
+_QVD_TYPE_MAP: dict[str, str] = {
+    "IntegerValue": "integer",
+    "DualIntegerValue": "integer",
+    "DoubleValue": "number",
+    "MoneyValue": "number",
+    "DualDoubleValue": "number",
+    "StringValue": "string",
+    "DateValue": "date",
+    "TimestampValue": "timestamp",
+    "TimeValue": "string",
+    "IntervalValue": "string",
+}
+
+
+def _qvd_logical_type(cell: object) -> str:
+    """Map a pyqvd typed value to an ODCS logicalType. None → string."""
+    if cell is None:
+        return "string"
+    cls = type(cell).__name__
+    return _QVD_TYPE_MAP.get(cls, "string")
