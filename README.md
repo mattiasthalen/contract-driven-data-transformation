@@ -108,6 +108,25 @@ das contract bootstrap q1-exports
 das ingest q1-exports
 ```
 
+For an XML source (local files), provide an XPath to identify each
+record element. The reader streams matched elements via lxml's
+iterparse; column names come from the element's attributes + direct
+child elements. Namespaced documents are supported by declaring
+`namespaces` in the contract's `das.spec_ref`.
+
+```bash
+uv tool install das-cli --with lxml
+
+das source add catalog \
+  --type filesystem \
+  --url ./data/catalog/
+
+das contract bootstrap catalog --xpath '//customer'
+# Edit contracts/catalog/*.odcs.yaml — set primary keys, refine types.
+
+das ingest catalog
+```
+
 After `das ingest`:
 
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
@@ -286,6 +305,7 @@ end-to-end test against a real instance.
 | SQL Server (pyodbc) | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
 | CSV (local)         | Filesystem source via dlt (ADR-0022); glob across files |
 | Excel (local .xlsx) | openpyxl read-only streaming (ADR-0022); one resource per sheet |
+| XML (local)         | lxml iterparse streaming (ADR-0022); xpath-driven records  |
 
 ### Verified destinations (against OData / AdventureWorks)
 
