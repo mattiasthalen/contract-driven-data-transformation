@@ -120,7 +120,7 @@ end-to-end test against a real instance.
 |-------------|--------------------------------------------------------|
 | DuckDB      | Default; in-process, no container                      |
 | DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
-| Delta       | Local Delta tables on filesystem (ADR-0017)            |
+| Delta       | Local filesystem + Azure ADLS Gen2 + OneLake (write paths; read-back via `sql_client` not yet wired for OneLake) — ADR-0017, ADR-0020 |
 
 ### Want a combination verified?
 

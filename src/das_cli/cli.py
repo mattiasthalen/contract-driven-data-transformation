@@ -462,7 +462,7 @@ def contract_bootstrap(
 
         cfg = load_das_config(ctx.obj["config_path"] if ctx.obj else Path("das.yaml"))
         bucket_url = cfg.landing.bucket_url
-        if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
+        if not bucket_url.startswith(("s3://", "gs://", "az://", "abfs://", "abfss://", "file://")):
             landing_root = Path(bucket_url).expanduser()
         else:
             landing_root = Path(bucket_url)
@@ -757,9 +757,10 @@ def load(
 
     from das_cli.config import load_das_config
     from das_cli.contracts.loader import discover_sources, load_source_contracts
+    from das_cli.dlt_glue.landing_fs import count_landing_records
     from das_cli.exit_codes import OK, PIPELINE_FAILURE, USAGE
     from das_cli.output import die, header, success
-    from das_cli.pipelines.load import count_landing_rows, run_load
+    from das_cli.pipelines.load import run_load
     from das_cli.progress import progress, resolve_mode
 
     config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
@@ -786,11 +787,6 @@ def load(
         sources_to_count = discover_sources(contracts_root)
         if source is not None:
             sources_to_count = [src for src in sources_to_count if src.name == source]
-        bucket_url = cfg.landing.bucket_url
-        if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
-            landing_root = Path(bucket_url).expanduser()
-        else:
-            landing_root = Path(bucket_url)
         for src in sources_to_count:
             contracts = load_source_contracts(src.path)
             if only:
@@ -798,7 +794,9 @@ def load(
                 contracts = [c for c in contracts if c.resource_name in wanted]
             for c in contracts:
                 table = c.contract.primary_schema.physicalName or c.resource_name
-                totals[table] = count_landing_rows(landing_root / src.name / c.resource_name)
+                totals[table] = count_landing_records(
+                    cfg.landing, source=src.name, resource=c.resource_name
+                )
 
     try:
         if mode is None:
