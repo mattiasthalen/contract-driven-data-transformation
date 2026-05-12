@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from das_cli.contracts.loader import LoadedContract
 from das_cli.contracts.odcs import (
     CustomProperty,
@@ -15,7 +13,6 @@ from das_cli.contracts.odcs import (
     OdcsSchema,
 )
 from das_cli.dlt_glue.source_factory import (
-    UnknownSourceTypeError,
     build_extract_resources,
 )
 from das_cli.models.source_yml import SourceConfig
@@ -80,14 +77,17 @@ def test_sql_dispatch_resource_name_matches_contract() -> None:
     assert names == ["customers", "orders"]
 
 
-def test_filesystem_still_raises_unknown_source_type_error() -> None:
+def test_filesystem_now_dispatches_to_filesystem_branch() -> None:
+    """Filesystem used to raise UnknownSourceTypeError; ADR-0022 makes it dispatch."""
     scfg = SourceConfig.model_validate(
         {
             "type": "filesystem",
             "endpoint": "file:///tmp",
-            "spec": {"kind": "none"},
+            "spec": {"kind": "filesystem"},
             "auth": {"type": "none"},
         }
     )
-    with pytest.raises(UnknownSourceTypeError):
-        build_extract_resources(scfg, [], source_name="x")
+    # A bare filesystem source with no contracts should produce an empty list,
+    # not raise UnknownSourceTypeError.
+    resources = build_extract_resources(scfg, [], source_name="x")
+    assert resources == []

@@ -83,15 +83,10 @@ def test_odata_resource_has_correct_name_and_disposition() -> None:
 
 
 def test_unknown_source_type_raises() -> None:
-    scfg = SourceConfig.model_validate(
-        {
-            "type": "filesystem",  # technically valid in model
-            "endpoint": "/tmp",
-            "auth": {"type": "none"},
-        }
-    )
+    # All SourceType literals now have builders; bypass Pydantic to test the
+    # guard clause with a hypothetical future type.
+    scfg = SourceConfig.model_construct(type="unknown_future_type", endpoint="/tmp", auth=None, spec=None)  # type: ignore[arg-type]
     contracts = [make_loaded("products")]
-    # filesystem is in v0.1 model but its source builder isn't implemented yet.
     with pytest.raises(UnknownSourceTypeError):
         build_extract_resources(scfg, contracts, source_name="x")
 

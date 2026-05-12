@@ -229,6 +229,101 @@ def _build_sql_resources(
     return out
 
 
+def _select_file_reader(format_name: str) -> Any:
+    """Return the `read_rows` callable for a given format. See ADR-0022."""
+    if format_name == "csv":
+        from das_cli.dlt_glue.file_readers import csv as csv_reader
+
+        return csv_reader.read_rows
+    # excel, xml, qvd land in future format PRs under ADR-0022.
+    raise ValueError(
+        f"No file reader for format '{format_name}'. Supported: csv. "
+        "(excel/xml/qvd are planned follow-ups.)"
+    )
+
+
+def _make_filesystem_resource(
+    *,
+    endpoint: str,
+    spec_ref: Any,  # FilesystemSpecRef; not annotated to avoid circular import surface
+    resource_name: str,
+    limit: int | None,
+    progress_handle: ProgressHandle | None,
+) -> Any:
+    """Build a single dlt resource for one filesystem-typed contract.
+
+    Composes dlt's filesystem source (file enumeration + fsspec auth +
+    incremental mtime tracking) with a per-format reader transformer.
+    See ADR-0022.
+    """
+    from dlt.sources.filesystem import filesystem  # type: ignore[attr-defined]
+
+    read_rows = _select_file_reader(spec_ref.format)
+
+    files_resource = filesystem(bucket_url=endpoint, file_glob=spec_ref.path)
+
+    @dlt.transformer(  # type: ignore[misc,call-overload,untyped-decorator]
+        data_from=files_resource,
+        name=resource_name,
+        write_disposition="append",
+        columns={"_data": {"data_type": "json", "nullable": False}},
+        primary_key=None,
+    )
+    def _parse(items: Any) -> Iterator[dict[str, Any]]:
+        # dlt passes a batch of FileItemDict objects; iterate over each file.
+        # See ADR-0003: blob pattern.
+        def _all_rows() -> Iterator[dict[str, Any]]:
+            for file_item in items:
+                yield from read_rows(file_item, spec_ref)
+
+        rows: Iterator[dict[str, Any]] = _all_rows()
+        if limit is not None:
+            rows = _limit_gen(rows, limit)
+        if progress_handle is not None:
+            rows = progress_handle.wrap(resource_name, rows)
+        for row in rows:
+            yield {"_data": row}
+
+    return _parse
+
+
+def _build_filesystem_resources(
+    scfg: SourceConfig,
+    contracts: list[LoadedContract],
+    *,
+    source_name: str,
+    limit: int | None = None,
+    progress_handle: ProgressHandle | None = None,
+) -> list[Any]:
+    """Build dlt resources for a filesystem source. See ADR-0022."""
+    from das_cli.contracts.filesystem_spec_ref import FilesystemSpecRef
+
+    endpoint = scfg.endpoint.rstrip("/")
+    out: list[Any] = []
+    for contract in contracts:
+        raw_spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")
+        if raw_spec_ref is None:
+            raise ValueError(
+                f"contract '{contract.resource_name}' missing das.spec_ref "
+                f"(required for type=filesystem)"
+            )
+        # Validate the format early so unknown formats raise ValueError with a
+        # clear message before Pydantic's Literal check fires.
+        if isinstance(raw_spec_ref, dict):
+            _select_file_reader(raw_spec_ref.get("format", ""))
+        spec_ref = FilesystemSpecRef.model_validate(raw_spec_ref)
+        out.append(
+            _make_filesystem_resource(
+                endpoint=endpoint,
+                spec_ref=spec_ref,
+                resource_name=contract.resource_name,
+                limit=limit,
+                progress_handle=progress_handle,
+            )
+        )
+    return out
+
+
 def build_extract_resources(
     scfg: SourceConfig,
     contracts: list[LoadedContract],
@@ -249,6 +344,15 @@ def build_extract_resources(
     if scfg.type == "sql":
         # See ADR-0018.
         return _build_sql_resources(
+            scfg,
+            contracts,
+            source_name=source_name,
+            limit=limit,
+            progress_handle=progress_handle,
+        )
+    if scfg.type == "filesystem":
+        # See ADR-0022.
+        return _build_filesystem_resources(
             scfg,
             contracts,
             source_name=source_name,
