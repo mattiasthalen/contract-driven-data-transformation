@@ -144,3 +144,34 @@ def test_filesystem_excel_resource_yields_blob_wrapped_rows(tmp_path: Path) -> N
         {"_data": {"id": 1, "name": "Alice"}},
         {"_data": {"id": 2, "name": "Bob"}},
     ]
+
+
+def test_filesystem_xml_resource_yields_blob_wrapped_rows(tmp_path: Path) -> None:
+    """Smoke: drop an XML file in tmp_path, dispatch via format=xml, assert blobs."""
+    (tmp_path / "customers.xml").write_text(
+        '<?xml version="1.0"?>\n'
+        "<customers>\n"
+        "  <customer><id>1</id><name>Alice</name></customer>\n"
+        "  <customer><id>2</id><name>Bob</name></customer>\n"
+        "</customers>\n"
+    )
+
+    contracts = [
+        _make_fs_contract(
+            "customers",
+            spec_ref={
+                "kind": "filesystem",
+                "format": "xml",
+                "path": "customers.xml",
+                "xpath": "//customer",
+            },
+        )
+    ]
+    resources = build_extract_resources(
+        _fs_scfg(endpoint=str(tmp_path)), contracts, source_name="files"
+    )
+    out = list(resources[0])
+    assert out == [
+        {"_data": {"id": "1", "name": "Alice"}},
+        {"_data": {"id": "2", "name": "Bob"}},
+    ]
