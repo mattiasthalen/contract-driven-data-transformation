@@ -127,6 +127,25 @@ das contract bootstrap catalog --xpath '//customer'
 das ingest catalog
 ```
 
+For a QVD source (local Qlik `.qvd` exports), point das at a directory
+of QVD files. Unlike csv/excel/xml — where bootstrap defaults all
+column types to `string` — QVD's embedded metadata gives das the real
+types up front (integer/number/string/date/timestamp), so you usually
+only need to set primary keys post-bootstrap.
+
+```bash
+uv tool install das-cli --with pyqvd
+
+das source add finance \
+  --type filesystem \
+  --url ./data/finance/
+
+das contract bootstrap finance
+# Edit contracts/finance/*.odcs.yaml — set primary keys (types already good).
+
+das ingest finance
+```
+
 After `das ingest`:
 
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
@@ -306,6 +325,7 @@ end-to-end test against a real instance.
 | CSV (local)         | Filesystem source via dlt (ADR-0022); glob across files |
 | Excel (local .xlsx) | openpyxl read-only streaming (ADR-0022); one resource per sheet |
 | XML (local)         | lxml iterparse streaming (ADR-0022); xpath-driven records  |
+| QVD (Qlik export)   | pyqvd chunked streaming (ADR-0022); types inferred from header |
 
 ### Verified destinations (against OData / AdventureWorks)
 
