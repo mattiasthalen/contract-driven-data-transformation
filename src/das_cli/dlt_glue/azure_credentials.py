@@ -244,10 +244,13 @@ def _build_fabric_secret_sql(*, bucket_url: str, token: str) -> str:
     `open_sql_client` to overwrite dlt's malformed CONNECTION_STRING secret
     with one that carries a real bearer token.
 
-    Scope strips the `<container>@` prefix to mirror dlt's own scope-handling
-    (see dlt/destinations/impl/duckdb/sql_client.py:303). DuckDB matches the
-    longest SCOPE prefix when resolving credentials for a URL, so the stripped
-    form correctly covers every `delta_scan` path under the lakehouse root.
+    SCOPE is the bucket URL verbatim (container included). DuckDB matches the
+    longest URL prefix when resolving credentials. dlt's auto-emitted secret
+    uses `split("@")[0]` → `abfss://<container>` (see dlt/destinations/impl/
+    duckdb/sql_client.py:303), so our full-URL SCOPE is strictly longer and
+    wins on specificity. Stripping the container — which an earlier draft did —
+    would break prefix matching against `delta_scan('abfss://<container>@…')`
+    URLs and DuckDB would fall back to dlt's malformed CONNECTION_STRING secret.
 
     Secret name follows dlt's sanitization (lowercase + strip non-letters)
     prefixed with `das_fabric_` to avoid collision with dlt's `<dataset>_*`
@@ -255,12 +258,7 @@ def _build_fabric_secret_sql(*, bucket_url: str, token: str) -> str:
     """
     if "'" in token:
         raise ValueError("bearer token contains a single quote; cannot inject into SQL literal")
-    scope = bucket_url.split("@", 1)[-1] if "@" in bucket_url else bucket_url
-    # Restore the URL scheme stripped by split("@")[1]: for "abfss://ws@host/path"
-    # split("@",1)[-1] yields "host/path" — we need "abfss://host/path".
-    if "://" in bucket_url and "://" not in scope:
-        scheme = bucket_url.split("://", 1)[0]
-        scope = f"{scheme}://{scope}"
+    scope = bucket_url
     # Match dlt's sanitization convention exactly (sql_client.py:240): lower-case
     # then strip non-letters. Letting our convention drift would produce
     # unpredictable secret names.

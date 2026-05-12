@@ -289,13 +289,15 @@ def test_adlfs_storage_options_none() -> None:
     assert _adlfs_storage_options(None) == {}
 
 
-def test_build_fabric_secret_sql_strips_container_from_scope() -> None:
-    """The SCOPE in the emitted SQL strips the `<container>@` prefix.
+def test_build_fabric_secret_sql_uses_full_bucket_url_as_scope() -> None:
+    """The SCOPE is the bucket URL verbatim — container included.
 
-    DuckDB matches secrets by longest-SCOPE-prefix against the URL it's about
-    to fetch. dlt itself strips `@` (see duckdb/sql_client.py:303) — match that
-    convention so multiple secrets at different paths under the same lakehouse
-    coexist cleanly.
+    DuckDB matches secrets by longest URL prefix. dlt's auto-emitted secret
+    uses `split("@")[0]` (see duckdb/sql_client.py:303) → `abfss://<container>`,
+    so our full-URL SCOPE is strictly longer and wins on specificity. Stripping
+    the container would break prefix matching against the actual delta_scan
+    URLs (`abfss://<container>@…/path/...`) and DuckDB would fall back to
+    dlt's malformed CONNECTION_STRING secret.
     """
     from das_cli.dlt_glue.azure_credentials import _build_fabric_secret_sql
 
@@ -307,10 +309,7 @@ def test_build_fabric_secret_sql_strips_container_from_scope() -> None:
     assert "PROVIDER ACCESS_TOKEN" in sql
     assert "ACCESS_TOKEN 'fake-jwt-token'" in sql
     assert "ACCOUNT_NAME 'onelake'" in sql
-    # Scope: ws@ stripped; trailing slash preserved or absent — assert presence
-    # of host + path, absence of container.
-    assert "SCOPE 'abfss://onelake.dfs.fabric.microsoft.com/lh/Tables'" in sql
-    assert "ws@" not in sql
+    assert "SCOPE 'abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables'" in sql
 
 
 def test_build_fabric_secret_sql_secret_name_sanitization() -> None:
@@ -324,8 +323,9 @@ def test_build_fabric_secret_sql_secret_name_sanitization() -> None:
         bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables/x",
         token="t",
     )
-    # Expected sanitization: scope.lower() → strip [^a-zA-Z] → letters only.
-    assert "CREATE OR REPLACE SECRET das_fabric_abfssonelakedfsfabricmicrosoftcomlhtablesx" in sql
+    # Expected sanitization: bucket_url.lower() → strip [^a-zA-Z] → letters
+    # only. The `ws` container is preserved.
+    assert "CREATE OR REPLACE SECRET das_fabric_abfsswsonelakedfsfabricmicrosoftcomlhtablesx" in sql
 
 
 def test_build_fabric_secret_sql_escapes_token_safely() -> None:
