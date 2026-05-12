@@ -9,8 +9,10 @@ import dlt
 
 from das_cli.config import load_das_config, load_source_config
 from das_cli.contracts.loader import load_source_contracts
+from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
 from das_cli.dlt_glue.landing_fs import count_landing_records, landing_fs
 from das_cli.dlt_glue.source_factory import build_extract_resources
+from das_cli.models.das_yaml import _parse_azure_credentials
 from das_cli.progress import ProgressHandle
 
 
@@ -83,11 +85,16 @@ def run_extract(
     # See ADR-0013 for partition rationale.
     bucket_url = cfg.landing.bucket_url.rstrip("/")
 
+    azure = _parse_azure_credentials(cfg.landing.credentials, cfg.landing.bucket_url)
+    dlt_creds: object = (
+        build_dlt_azure_credentials(azure) if azure else (cfg.landing.credentials or None)
+    )
+
     pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name=f"das_extract__{source_name}",
         destination=dlt.destinations.filesystem(
             bucket_url=bucket_url,
-            credentials=cfg.landing.credentials or None,
+            credentials=dlt_creds,
             # See ADR-0013: Hive-partition by extract date so the on-disk key
             # `_extracted_on` matches the staging column name. {curr_date} is
             # dlt's UTC date placeholder (YYYY-MM-DD) derived from the load

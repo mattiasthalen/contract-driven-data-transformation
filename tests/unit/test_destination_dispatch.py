@@ -132,3 +132,58 @@ def test_delta_dispatch_disables_dataset_name_normalization() -> None:
     )
     dest = _build_destination(target)
     assert dest.config_params["enable_dataset_name_normalization"] is False
+
+
+def test_delta_dispatch_with_azure_url_service_principal() -> None:
+    from dlt.common.configuration.specs import (
+        AzureServicePrincipalCredentialsWithoutDefaults,
+    )
+
+    target = TargetConfig(
+        destination="delta",
+        credentials={
+            "bucket_url": "abfss://lake@acct.dfs.core.windows.net/warehouse",
+            "auth": "service_principal",
+            "tenant_id": "tid",
+            "client_id": "cid",
+            "client_secret": "secret",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.destination_type == "dlt.destinations.filesystem"
+    creds = dest.config_params["credentials"]
+    assert isinstance(creds, AzureServicePrincipalCredentialsWithoutDefaults)
+
+
+def test_delta_dispatch_with_azure_url_default_auth() -> None:
+    from dlt.common.configuration.specs import AzureCredentials as DltAzureCredentials
+
+    target = TargetConfig(
+        destination="delta",
+        credentials={
+            "bucket_url": "abfss://lake@acct.dfs.core.windows.net/warehouse",
+            "auth": "default",
+        },
+    )
+    dest = _build_destination(target)
+    assert dest.destination_type == "dlt.destinations.filesystem"
+    assert isinstance(dest.config_params["credentials"], DltAzureCredentials)
+
+
+def test_delta_dispatch_with_azure_url_missing_auth_raises() -> None:
+    import pydantic
+
+    target = TargetConfig(
+        destination="delta",
+        credentials={"bucket_url": "abfss://lake@acct.dfs.core.windows.net/warehouse"},
+    )
+    with pytest.raises(pydantic.ValidationError):
+        _build_destination(target)
+
+
+def test_delta_dispatch_local_url_passes_no_credentials() -> None:
+    """Regression: local Delta target still constructs without credentials."""
+    target = TargetConfig(destination="delta", credentials={"bucket_url": "./das_delta"})
+    dest = _build_destination(target)
+    # The local-Delta case forwards credentials=None to dlt's filesystem factory.
+    assert dest.config_params.get("credentials") is None

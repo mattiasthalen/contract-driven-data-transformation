@@ -102,8 +102,15 @@ def _parse_azure_credentials(
     """Return a typed AzureCredentials when bucket_url is Azure, else None.
 
     Empty creds on an Azure URL raises ValidationError (discriminator missing).
-    See ADR-0020 Decision B: auth is required for Azure URLs."""
+    See ADR-0020 Decision B: auth is required for Azure URLs.
+
+    Storage-routing keys (bucket_url) are stripped before validation so that
+    callers can pass the full credentials dict from either LandingConfig or
+    TargetConfig without requiring callers to filter first."""
     if not is_azure_url(bucket_url):
         return None
+    # Strip storage-routing key(s) before validating the Azure auth union;
+    # the auth models have extra="forbid" so unexpected keys raise.
+    auth_creds = {k: v for k, v in creds.items() if k != "bucket_url"}
     # Use a TypeAdapter so the discriminated union validates from a plain dict.
-    return _AZURE_CREDENTIALS_ADAPTER.validate_python(creds)
+    return _AZURE_CREDENTIALS_ADAPTER.validate_python(auth_creds)
