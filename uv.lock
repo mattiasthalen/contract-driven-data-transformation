@@ -627,6 +627,9 @@ dependencies = [
 excel = [
     { name = "openpyxl" },
 ]
+qvd = [
+    { name = "pyqvd" },
+]
 xml = [
     { name = "lxml" },
 ]
@@ -640,6 +643,7 @@ dev = [
     { name = "oracledb" },
     { name = "pre-commit" },
     { name = "pyodbc" },
+    { name = "pyqvd" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
@@ -659,13 +663,14 @@ requires-dist = [
     { name = "openpyxl", marker = "extra == 'excel'", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyodata", specifier = ">=1.10" },
+    { name = "pyqvd", marker = "extra == 'qvd'", specifier = ">=2.3" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.31" },
     { name = "rich", specifier = ">=13.7" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "typer", specifier = ">=0.12" },
 ]
-provides-extras = ["excel", "xml"]
+provides-extras = ["excel", "xml", "qvd"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -676,6 +681,7 @@ dev = [
     { name = "oracledb", specifier = ">=2.0" },
     { name = "pre-commit", specifier = ">=3.7" },
     { name = "pyodbc", specifier = ">=5.0" },
+    { name = "pyqvd", specifier = ">=2.3" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "pytest-xdist", specifier = ">=3.5" },
@@ -2066,6 +2072,18 @@ wheels = [
 ]
 
 [[package]]
+name = "pyqvd"
+version = "2.3.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "tabulate" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7a/fa/141a4d7f3c2bcfcadcb462d7556c54fdd63ec310cbf551cf1a0a953f579c/pyqvd-2.3.2.tar.gz", hash = "sha256:b8d417dad1c20e9931c553004b2b3d18550daa4f321f3ed0c41bd70f978f85dd", size = 26343, upload-time = "2026-03-29T14:44:51.058Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ae/0b/629336716fddd572dcdaa207e5dc6c49a48fe7b5ea69ea576eb4336e05a2/pyqvd-2.3.2-py3-none-any.whl", hash = "sha256:b3ea045f27b648b871022ab784e902a32c9efbc1648aa58f7f3782c43af767e8", size = 28652, upload-time = "2026-03-29T14:44:49.803Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.0.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2469,6 +2487,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c4/56/56d234bb267009a4b5fbaf56bd11eb5db91e0eaf0235b3ab53759d0cac2f/sqlglot-30.7.0.tar.gz", hash = "sha256:eaf90c7d61978ce98fb52718b7a578054bd0cebcc9ab6f3818ad4391ea9d6b69", size = 5860425, upload-time = "2026-05-04T17:02:23.346Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/08/bdc2fbd41b61173dade9ebb96b56e072a1cd7bdac24d8195e6dc5005186e/sqlglot-30.7.0-py3-none-any.whl", hash = "sha256:30421efcf3d57f95e57deaa755f65976c8b10735923f79986595dea912dc8206", size = 683613, upload-time = "2026-05-04T17:02:21.623Z" },
+]
+
+[[package]]
+name = "tabulate"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/fe/802052aecb21e3797b8f7902564ab6ea0d60ff8ca23952079064155d1ae1/tabulate-0.9.0.tar.gz", hash = "sha256:0095b12bf5966de529c0feb1fa08671671b3368eec77d7ef7ab114be2c068b3c", size = 81090, upload-time = "2022-10-06T17:21:48.54Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/40/44/4a5f08c96eb108af5cb50b41f76142f0afa346dfa99d5296fe7202a11854/tabulate-0.9.0-py3-none-any.whl", hash = "sha256:024ca478df22e9340661486f85298cff5f6dcdba14f3813e8830015b9ed1948f", size = 35252, upload-time = "2022-10-06T17:21:44.262Z" },
 ]
 
 [[package]]
