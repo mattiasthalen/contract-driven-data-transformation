@@ -100,7 +100,7 @@ def test_complex_xpath_rejected() -> None:
 
 
 def test_xpath_required() -> None:
-    """The reader rejects spec_ref without xpath (validator catches earlier but reader defends too)."""
+    """Reader rejects spec_ref without xpath (validator catches earlier; reader defends too)."""
     body = b"<root/>"
     fi = _FakeFileItem(body)
     sr = FilesystemSpecRef.model_validate({"kind": "filesystem", "format": "xml", "path": "*.xml"})
