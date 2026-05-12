@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import dlt
 
@@ -37,6 +37,9 @@ from das_cli.pipelines.change_detection import (
 from das_cli.pipelines.row_hash import compute_row_hash
 from das_cli.progress import ProgressHandle
 
+if TYPE_CHECKING:
+    from das_cli.models.das_yaml import AzureDefaultAuth, AzureServicePrincipalAuth
+
 # See ADR-0012: schema_contract: freeze.
 # `tables` is always "evolve" — it allows dlt to create the destination table on first load;
 # tables=freeze would block that. The user cannot override `tables` in v0.1 (see ADR-0012:
@@ -45,20 +48,32 @@ from das_cli.progress import ProgressHandle
 _TABLES_MODE = "evolve"
 
 
-def _build_destination(target: TargetConfig) -> Any:
+def _build_destination(
+    target: TargetConfig,
+) -> tuple[Any, str | None, AzureServicePrincipalAuth | AzureDefaultAuth | None]:
     """Construct a dlt destination from cfg.target. See ADR-0016.
 
-    Adding a new destination is one branch here plus a `dlt[<extra>]`
-    entry in pyproject.toml. enable_dataset_name_normalization=False is
-    unconditional — it preserves the `das__<source>` dataset prefix
-    literally instead of letting each destination's normalizer rewrite it.
+    Returns (destination, bucket_url_or_None, parsed_azure_or_None). The
+    bucket_url + azure pair is captured here once and threaded into
+    `change_detection.load_latest_hash` so the OneLake DuckDB secret install
+    can run before second-cycle reads (issue #55). For non-delta destinations
+    both are None.
+
+    Adding a new destination is one branch here plus a `dlt[<extra>]` entry in
+    pyproject.toml. enable_dataset_name_normalization=False is unconditional —
+    it preserves the `das__<source>` dataset prefix literally instead of letting
+    each destination's normalizer rewrite it.
     """
     name = target.destination
     creds = dict(target.credentials)
     if name == "duckdb":
-        return dlt.destinations.duckdb(
-            credentials=creds.get("database", "./das.duckdb"),
-            enable_dataset_name_normalization=False,
+        return (
+            dlt.destinations.duckdb(
+                credentials=creds.get("database", "./das.duckdb"),
+                enable_dataset_name_normalization=False,
+            ),
+            None,
+            None,
         )
     if name == "ducklake":
         catalog = creds.get("catalog")
@@ -67,9 +82,13 @@ def _build_destination(target: TargetConfig) -> Any:
         # dlt's ducklake factory accepts a dict at runtime and converts to
         # DuckLakeCredentials via dlt's spec machinery; the static type only
         # advertises DuckLakeCredentials | None.
-        return dlt.destinations.ducklake(
-            credentials=creds,  # type: ignore[arg-type]
-            enable_dataset_name_normalization=False,
+        return (
+            dlt.destinations.ducklake(
+                credentials=creds,  # type: ignore[arg-type]
+                enable_dataset_name_normalization=False,
+            ),
+            None,
+            None,
         )
     if name == "delta":
         # See ADR-0017: delta is an alias for filesystem; table_format is per-resource.
@@ -91,10 +110,9 @@ def _build_destination(target: TargetConfig) -> Any:
             factory_kwargs["deltalake_storage_options"] = deltalake_opts
         if adlfs_kwargs:
             factory_kwargs["kwargs"] = adlfs_kwargs
-        return dlt.destinations.filesystem(**factory_kwargs)
+        return (dlt.destinations.filesystem(**factory_kwargs), bucket_url, azure)
     raise ValueError(
-        f"Unsupported target.destination: {name!r}. "
-        f"Verified destinations: duckdb, ducklake, delta."
+        f"Unsupported target.destination: {name!r}. Verified destinations: duckdb, ducklake, delta."
     )
 
 
@@ -142,6 +160,8 @@ def _build_load_resource(
     table_format: str | None = None,
     progress_handle: ProgressHandle | None = None,
     full: bool = False,
+    bucket_url: str | None = None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None = None,
 ) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
@@ -177,6 +197,8 @@ def _build_load_resource(
                 dataset=dataset,
                 table=table_name,
                 primary_key=primary_key,
+                bucket_url=bucket_url,
+                azure=azure,
             )
             change_filter = ChangeDetectionFilter(primary_key=primary_key, latest_hash=latest)
 
@@ -253,9 +275,10 @@ def run_load(
         if not sources:
             raise FileNotFoundError(f"Source '{only_source}' not found")
 
+    destination, bucket_url, azure = _build_destination(cfg.target)
     pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name="das_load",
-        destination=_build_destination(cfg.target),
+        destination=destination,
         pipelines_dir=".dlt/pipelines",
         progress=dlt_progress,
     )
@@ -301,6 +324,8 @@ def run_load(
                 table_format=table_format,
                 progress_handle=progress_handle,
                 full=full,
+                bucket_url=bucket_url,
+                azure=azure,
             )
             resources.append(res)
             dataset_per_resource.append((res, dataset))
