@@ -254,3 +254,22 @@ def test_logical_for_falls_back_to_string_for_pickle_type() -> None:
     logical, physical = _logical_for(col)
     assert logical == "string"
     assert physical is None
+
+
+def test_logical_for_oracle_number_with_scale_maps_to_decimal() -> None:
+    """oracle.NUMBER extends both Numeric and Integer; scale>0 must win as decimal.
+
+    Regression: previously the Integer branch in _logical_for fired first, so
+    NUMBER(12,2) became logicalType=integer and lost its scale. That broke
+    P2's decimal coercion in _project_record (see ADR-0018 Consequences) and
+    failed the Oracle e2e load with `amount__v_text` variant rejection.
+    """
+    from sqlalchemy import Column
+    from sqlalchemy.dialects.oracle import NUMBER
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("amount", NUMBER(12, 2))
+    logical, physical = _logical_for(col)
+    assert logical == "number"
+    assert physical == "decimal(12,2)"
