@@ -16,7 +16,7 @@
 
 ## Tasks at a glance
 
-1. ADR-0020 (filesystem source type) + ADR-0021 (opt-in inject) + ADR index update
+1. ADR-0022 (filesystem source type) + ADR-0023 (opt-in inject) + ADR index update
 2. `FilesystemSpecRef` Pydantic model + validator integration
 3. `file_readers/` package: `__init__.py` + shared `_inject.py` helper
 4. `file_readers/csv.py` reader
@@ -29,19 +29,19 @@
 
 ---
 
-### Task 1: Write ADR-0020, ADR-0021, and update the index
+### Task 1: Write ADR-0022, ADR-0023, and update the index
 
 **Files:**
-- Create: `docs/adrs/0020-filesystem-source-type.md`
-- Create: `docs/adrs/0021-opt-in-row-provenance-via-inject.md`
+- Create: `docs/adrs/0022-filesystem-source-type.md`
+- Create: `docs/adrs/0023-opt-in-row-provenance-via-inject.md`
 - Modify: `docs/adrs/README.md` (append two index rows)
 
-- [ ] **Step 1: Write ADR-0020**
+- [ ] **Step 1: Write ADR-0022**
 
-Create `docs/adrs/0020-filesystem-source-type.md` with this exact content:
+Create `docs/adrs/0022-filesystem-source-type.md` with this exact content:
 
 ```markdown
-# 0020. File-based sources via a single `type: filesystem` umbrella
+# 0022. File-based sources via a single `type: filesystem` umbrella
 
 - **Status:** Accepted
 - **Date:** 2026-05-12
@@ -118,12 +118,12 @@ stays format-agnostic.
   the test suite asserts it per reader (see plan tests).
 ```
 
-- [ ] **Step 2: Write ADR-0021**
+- [ ] **Step 2: Write ADR-0023**
 
-Create `docs/adrs/0021-opt-in-row-provenance-via-inject.md` with this exact content:
+Create `docs/adrs/0023-opt-in-row-provenance-via-inject.md` with this exact content:
 
 ```markdown
-# 0021. Opt-in row-level provenance via `das.spec_ref.inject`
+# 0023. Opt-in row-level provenance via `das.spec_ref.inject`
 
 - **Status:** Accepted
 - **Date:** 2026-05-12
@@ -131,7 +131,7 @@ Create `docs/adrs/0021-opt-in-row-provenance-via-inject.md` with this exact cont
 
 ## Context
 
-File-based sources (ADR-0020) commonly use globbing: `customers_*.csv`
+File-based sources (ADR-0022) commonly use globbing: `customers_*.csv`
 becomes one resource that concatenates twelve monthly files. Sheets
 share the same pattern: a glob of workbooks combined by sheet name.
 
@@ -200,17 +200,17 @@ Supported source values: `basename`, `fullpath`, `mtime`, and `sheet`
 Append two rows to `docs/adrs/README.md` — find the existing table and add at the bottom:
 
 ```markdown
-| 0020 | File-based sources via a single `type: filesystem` umbrella | Accepted |
-| 0021 | Opt-in row-level provenance via `das.spec_ref.inject` | Accepted |
+| 0022 | File-based sources via a single `type: filesystem` umbrella | Accepted |
+| 0023 | Opt-in row-level provenance via `das.spec_ref.inject` | Accepted |
 ```
 
 - [ ] **Step 4: Verify ADR index consistency**
 
-Run: `head -1 docs/adrs/0020-filesystem-source-type.md && head -1 docs/adrs/0021-opt-in-row-provenance-via-inject.md`
+Run: `head -1 docs/adrs/0022-filesystem-source-type.md && head -1 docs/adrs/0023-opt-in-row-provenance-via-inject.md`
 Expected output:
 ```
-# 0020. File-based sources via a single `type: filesystem` umbrella
-# 0021. Opt-in row-level provenance via `das.spec_ref.inject`
+# 0022. File-based sources via a single `type: filesystem` umbrella
+# 0023. Opt-in row-level provenance via `das.spec_ref.inject`
 ```
 
 CLAUDE.md's ADR pre-merge check requires these titles to match `README.md` exactly. Confirm they do.
@@ -218,12 +218,12 @@ CLAUDE.md's ADR pre-merge check requires these titles to match `README.md` exact
 - [ ] **Step 5: Commit**
 
 ```bash
-git add docs/adrs/0020-filesystem-source-type.md docs/adrs/0021-opt-in-row-provenance-via-inject.md docs/adrs/README.md
+git add docs/adrs/0022-filesystem-source-type.md docs/adrs/0023-opt-in-row-provenance-via-inject.md docs/adrs/README.md
 git commit -m "$(cat <<'EOF'
-docs(adrs): ADR-0020 filesystem source type + ADR-0021 opt-in inject
+docs(adrs): ADR-0022 filesystem source type + ADR-0023 opt-in inject
 
-ADR-0020 records the single-umbrella decision for csv/excel/xml/qvd
-with per-resource format dispatch via das.spec_ref. ADR-0021 records
+ADR-0022 records the single-umbrella decision for csv/excel/xml/qvd
+with per-resource format dispatch via das.spec_ref. ADR-0023 records
 the row-level provenance mechanism (and why hive-partition-by-file
 and outer-blob metadata were rejected).
 
@@ -249,7 +249,7 @@ The validator needs to accept `das.spec_ref` for `type: filesystem` and reject m
 Create `tests/unit/test_filesystem_spec_ref.py`:
 
 ```python
-"""Unit tests for FilesystemSpecRef Pydantic model. See ADR-0020."""
+"""Unit tests for FilesystemSpecRef Pydantic model. See ADR-0022."""
 
 from __future__ import annotations
 
@@ -354,7 +354,7 @@ Expected: FAIL with `ImportError: cannot import name 'FilesystemSpecRef'`.
 Create `src/das_cli/contracts/filesystem_spec_ref.py`:
 
 ```python
-"""Pydantic model for `das.spec_ref` on filesystem sources. See ADR-0020 and ADR-0021."""
+"""Pydantic model for `das.spec_ref` on filesystem sources. See ADR-0022 and ADR-0023."""
 
 from __future__ import annotations
 
@@ -393,7 +393,7 @@ class FilesystemSpecRef(BaseModel):
     xpath: str | None = None
     namespaces: dict[str, str] | None = None
 
-    # Opt-in row-level provenance (ADR-0021). Keys are user-chosen column names;
+    # Opt-in row-level provenance (ADR-0023). Keys are user-chosen column names;
     # values name the source of the injected value.
     inject: dict[str, InjectSource] | None = None
 ```
@@ -567,7 +567,7 @@ Edit `src/das_cli/contracts/validator.py` — at the end of `_validate_contract`
 
 ```python
     # Filesystem-typed sources: validate das.spec_ref shape and required fields.
-    # See ADR-0020 and ADR-0021.
+    # See ADR-0022 and ADR-0023.
     if source_type == "filesystem":
         raw_spec_ref = das_props.get("das.spec_ref")
         if raw_spec_ref is None:
@@ -635,9 +635,9 @@ git add src/das_cli/contracts/filesystem_spec_ref.py src/das_cli/contracts/valid
 git commit -m "$(cat <<'EOF'
 feat(contracts): FilesystemSpecRef model + validator integration
 
-Adds the das.spec_ref shape for type=filesystem (ADR-0020): kind, format,
+Adds the das.spec_ref shape for type=filesystem (ADR-0022): kind, format,
 path, optional reader options (delimiter/sheet/xpath/...), and the
-inject map for opt-in row-level provenance (ADR-0021). Validator
+inject map for opt-in row-level provenance (ADR-0023). Validator
 rejects missing/invalid spec_ref, missing sheet for excel, missing
 xpath for xml, and inject keys that don't name declared columns.
 
@@ -665,7 +665,7 @@ Create the test scaffold:
 - `tests/unit/dlt_glue/file_readers/test_inject.py`:
 
 ```python
-"""Unit tests for the shared inject helper. See ADR-0021."""
+"""Unit tests for the shared inject helper. See ADR-0023."""
 
 from __future__ import annotations
 
@@ -727,13 +727,13 @@ Expected: FAIL with `ImportError`.
 Create `src/das_cli/dlt_glue/file_readers/__init__.py`:
 
 ```python
-"""Format-specific readers for filesystem sources. See ADR-0020."""
+"""Format-specific readers for filesystem sources. See ADR-0022."""
 ```
 
 Create `src/das_cli/dlt_glue/file_readers/_inject.py`:
 
 ```python
-"""Apply opt-in row-level provenance injection. See ADR-0021."""
+"""Apply opt-in row-level provenance injection. See ADR-0023."""
 
 from __future__ import annotations
 
@@ -786,8 +786,8 @@ git add src/das_cli/dlt_glue/file_readers/ tests/unit/dlt_glue/
 git commit -m "$(cat <<'EOF'
 feat(file_readers): package + shared inject helper
 
-Lays the foundation for ADR-0020's per-format readers. apply_inject
-handles ADR-0021's opt-in row provenance: column-name -> source-key
+Lays the foundation for ADR-0022's per-format readers. apply_inject
+handles ADR-0023's opt-in row provenance: column-name -> source-key
 map resolved against a context provided by each format reader.
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
@@ -810,7 +810,7 @@ The reader signature is `read_rows(file_item, spec_ref) -> Iterator[dict]`. `fil
 Create `tests/unit/dlt_glue/file_readers/test_csv.py`:
 
 ```python
-"""Unit tests for the CSV file reader. See ADR-0020."""
+"""Unit tests for the CSV file reader. See ADR-0022."""
 
 from __future__ import annotations
 
@@ -918,7 +918,7 @@ Expected: FAIL with `ImportError: cannot import name 'read_rows'`.
 Create `src/das_cli/dlt_glue/file_readers/csv.py`:
 
 ```python
-"""CSV file reader. See ADR-0020.
+"""CSV file reader. See ADR-0022.
 
 Streams rows via stdlib csv.DictReader over a TextIOWrapper around the
 fsspec-backed binary file handle. Never materializes the full file.
@@ -982,7 +982,7 @@ feat(file_readers): CSV reader with streaming + inject
 stdlib csv.DictReader over a TextIOWrapper on the file_item's binary
 handle. Streams row-by-row; never materializes the full file. Honors
 delimiter/encoding from spec_ref and applies inject mapping per
-ADR-0021.
+ADR-0023.
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 EOF
@@ -1007,7 +1007,7 @@ The factory needs a new branch that for each contract:
 Create `tests/unit/test_source_factory_filesystem.py`:
 
 ```python
-"""Unit tests for filesystem source factory dispatch. See ADR-0020."""
+"""Unit tests for filesystem source factory dispatch. See ADR-0022."""
 
 from __future__ import annotations
 
@@ -1133,12 +1133,12 @@ Edit `src/das_cli/dlt_glue/source_factory.py`. Find the `build_extract_resources
 
 ```python
 def _select_file_reader(format_name: str) -> Any:
-    """Return the `read_rows` callable for a given format. See ADR-0020."""
+    """Return the `read_rows` callable for a given format. See ADR-0022."""
     if format_name == "csv":
         from das_cli.dlt_glue.file_readers import csv as csv_reader
 
         return csv_reader.read_rows
-    # excel, xml, qvd land in future format PRs under ADR-0020.
+    # excel, xml, qvd land in future format PRs under ADR-0022.
     raise ValueError(
         f"No file reader for format '{format_name}'. Supported: csv. "
         "(excel/xml/qvd are planned follow-ups.)"
@@ -1157,7 +1157,7 @@ def _make_filesystem_resource(
 
     Composes dlt's filesystem source (file enumeration + fsspec auth +
     incremental mtime tracking) with a per-format reader transformer.
-    See ADR-0020.
+    See ADR-0022.
     """
     from dlt.sources.filesystem import filesystem  # type: ignore[attr-defined]
 
@@ -1193,7 +1193,7 @@ def _build_filesystem_resources(
     limit: int | None = None,
     progress_handle: ProgressHandle | None = None,
 ) -> list[Any]:
-    """Build dlt resources for a filesystem source. See ADR-0020."""
+    """Build dlt resources for a filesystem source. See ADR-0022."""
     from das_cli.contracts.filesystem_spec_ref import FilesystemSpecRef
 
     endpoint = scfg.endpoint.rstrip("/")
@@ -1246,7 +1246,7 @@ with:
             progress_handle=progress_handle,
         )
     if scfg.type == "filesystem":
-        # See ADR-0020.
+        # See ADR-0022.
         return _build_filesystem_resources(
             scfg,
             contracts,
@@ -1273,7 +1273,7 @@ Edit `tests/unit/test_source_factory_sql.py` — find `test_filesystem_still_rai
 
 ```python
 def test_filesystem_now_dispatches_to_filesystem_branch() -> None:
-    """Filesystem used to raise UnknownSourceTypeError; ADR-0020 makes it dispatch."""
+    """Filesystem used to raise UnknownSourceTypeError; ADR-0022 makes it dispatch."""
     scfg = SourceConfig.model_validate(
         {
             "type": "filesystem",
@@ -1300,7 +1300,7 @@ git add src/das_cli/dlt_glue/source_factory.py tests/unit/test_source_factory_fi
 git commit -m "$(cat <<'EOF'
 feat(source_factory): _build_filesystem_resources for type=filesystem
 
-Per ADR-0020: one branch in build_extract_resources dispatches
+Per ADR-0022: one branch in build_extract_resources dispatches
 filesystem-typed sources. Each contract gets a dlt.sources.filesystem
 file enumerator piped into a per-format reader transformer that
 wraps each row as {"_data": row}. csv reader wired; excel/xml/qvd
@@ -1326,7 +1326,7 @@ The walker scans `endpoint` for CSV files and emits one `LoadedContract` per fil
 Create `tests/unit/test_bootstrap_filesystem.py`:
 
 ```python
-"""Unit tests for filesystem bootstrap. See ADR-0020."""
+"""Unit tests for filesystem bootstrap. See ADR-0022."""
 
 from __future__ import annotations
 
@@ -1445,7 +1445,7 @@ Create `src/das_cli/bootstrap/filesystem.py`:
 ```python
 """Discover files under a filesystem source's endpoint and emit ODCS contracts.
 
-See ADR-0020: filesystem source type.
+See ADR-0022: filesystem source type.
 """
 
 from __future__ import annotations
@@ -1494,7 +1494,7 @@ def bootstrap_filesystem_contracts(
         suffix = path.suffix.lower()
         if suffix == ".csv":
             out.append(_build_csv_contract(path, source_name=source_name))
-        # excel/xml/qvd dispatch lands in their follow-up plans under ADR-0020.
+        # excel/xml/qvd dispatch lands in their follow-up plans under ADR-0022.
     return out
 
 
@@ -1588,7 +1588,7 @@ The existing `contract_bootstrap` function dispatches on `scfg.spec.kind`. Add a
 Create `tests/unit/test_cli_bootstrap_filesystem.py`:
 
 ```python
-"""CLI: das contract bootstrap for type=filesystem. See ADR-0020."""
+"""CLI: das contract bootstrap for type=filesystem. See ADR-0022."""
 
 from __future__ import annotations
 
@@ -1703,7 +1703,7 @@ with:
 
         loaded = bootstrap_sql_contracts(scfg, source_name=source)
     elif scfg.spec.kind == "filesystem":
-        # See ADR-0020.
+        # See ADR-0022.
         from das_cli.bootstrap.filesystem import bootstrap_filesystem_contracts
 
         loaded = bootstrap_filesystem_contracts(scfg, source_name=source)
@@ -1752,7 +1752,7 @@ Expected: list of skeleton test names. Note the typical test shape — a `CliRun
 Append to `tests/unit/test_cli_skeleton.py` (or place in a new file `tests/unit/test_cli_source_add_filesystem.py` if it cleaner there). New file content:
 
 ```python
-"""CLI: das source add --type filesystem. See ADR-0020."""
+"""CLI: das source add --type filesystem. See ADR-0022."""
 
 from __future__ import annotations
 
@@ -1828,7 +1828,7 @@ Replace with:
     elif source_type in {"openapi", "rest"}:
         spec = f"spec:\n  kind: openapi\n  swagger_url: {url.rstrip('/')}/swagger.json\n"
     elif source_type == "filesystem":
-        # See ADR-0020.
+        # See ADR-0022.
         spec = "spec:\n  kind: filesystem\n"
     else:
         spec = "spec:\n  kind: none\n"
@@ -1853,7 +1853,7 @@ Right after that block (before the `src_dir = Path("contracts") / name` line), i
 
 ```python
     if type_ == "filesystem" and auth != "none":
-        # See ADR-0020: filesystem credentials flow through dlt's filesystem
+        # See ADR-0022: filesystem credentials flow through dlt's filesystem
         # config (env vars), not the per-source auth block.
         die(
             "--auth is not used for filesystem sources; blob credentials flow "
@@ -1882,7 +1882,7 @@ feat(cli): source add --type filesystem template + auth guard
 Adds the spec block (kind: filesystem) to _source_yml_template so
 'das source add --type filesystem' writes a valid _source.yml. Rejects
 non-none --auth on filesystem sources (blob auth flows through dlt's
-filesystem config per ADR-0020).
+filesystem config per ADR-0022).
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 EOF
@@ -1925,7 +1925,7 @@ customer_id,name,signup_month
 Create `tests/e2e/sources/test_csv_to_duckdb.py`:
 
 ```python
-"""E2E: das against a local CSV folder, landing into DuckDB. See ADR-0020.
+"""E2E: das against a local CSV folder, landing into DuckDB. See ADR-0022.
 
 Opt-in via `pytest -m e2e`. Reads fixtures from tests/e2e/fixtures/csv/.
 
@@ -2101,7 +2101,7 @@ Read `README.md`. Find the table starting with `| Source              | Notes   
 In the verified sources table, after the SQL Server row, append:
 
 ```markdown
-| CSV (local)         | Filesystem source via dlt (ADR-0020); glob across files |
+| CSV (local)         | Filesystem source via dlt (ADR-0022); glob across files |
 ```
 
 - [ ] **Step 3: Add a CSV quickstart snippet**
@@ -2134,7 +2134,7 @@ docs(readme): document CSV file source + verified-edge row
 
 Adds the CSV row to the verified sources table (DuckDB destination
 edge covered by tests/e2e/sources/test_csv_to_duckdb.py) and a
-quickstart snippet for local CSV ingest under ADR-0020.
+quickstart snippet for local CSV ingest under ADR-0022.
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 EOF
@@ -2160,4 +2160,4 @@ This plan delivers the umbrella + CSV. The follow-on plans each add one format a
 - **Plan #3 (XML):** new `file_readers/xml.py` (lxml iterparse with the `elem.clear()` discipline); extend bootstrap with an `--xpath` flag (xml only); add `lxml` to `[xml]` extra; e2e edge.
 - **Plan #4 (QVD):** library-research spike up front (streaming-capable parser); new `file_readers/qvd.py`; bootstrap reads embedded XML metadata header for both names *and* types; add the chosen parser to `[qvd]` extra; e2e edge.
 
-Each follow-on plan adds exactly one new `file_readers/<format>.py` and one new `bootstrap/filesystem.py` extension; no ADRs (ADR-0020/0021 already cover the umbrella).
+Each follow-on plan adds exactly one new `file_readers/<format>.py` and one new `bootstrap/filesystem.py` extension; no ADRs (ADR-0022/0021 already cover the umbrella).

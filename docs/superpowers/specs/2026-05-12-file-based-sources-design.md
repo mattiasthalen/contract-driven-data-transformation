@@ -163,8 +163,8 @@ Unit:
 
 ## ADRs to write
 
-- **ADR-0020** — filesystem source type: single umbrella + per-resource format dispatch. Records alternatives rejected (per-format source types; registry-style dispatch).
-- **ADR-0021** — opt-in row-level provenance via `inject`. Records why hive-partition-by-file was rejected (small-files explosion on combining globs) and why outer-blob metadata was rejected (ADR-0003 break).
+- **ADR-0022** — filesystem source type: single umbrella + per-resource format dispatch. Records alternatives rejected (per-format source types; registry-style dispatch).
+- **ADR-0023** — opt-in row-level provenance via `inject`. Records why hive-partition-by-file was rejected (small-files explosion on combining globs) and why outer-blob metadata was rejected (ADR-0003 break).
 
 ADR-0003 (P1 blob pattern) is reaffirmed, not superseded — the inject mechanism puts injected fields *inside* the user-declared contract columns, not alongside `_data`. ADR-0013 (hive partition scheme) unchanged.
 
@@ -172,7 +172,7 @@ ADR-0003 (P1 blob pattern) is reaffirmed, not superseded — the inject mechanis
 
 Per #49's suggested order, with qvd folded in at the end:
 
-1. **csv** — establishes plumbing: source-factory branch, `file_readers/` package, bootstrap walker, validator changes, ADR-0020 + ADR-0021, e2e edge.
+1. **csv** — establishes plumbing: source-factory branch, `file_readers/` package, bootstrap walker, validator changes, ADR-0022 + ADR-0023, e2e edge.
 2. **excel** — adds sheet enumeration; per-sheet contracts; openpyxl read-only streaming.
 3. **xml** — xpath + namespaces; lxml `iterparse` streaming pattern.
 4. **qvd** — leverages the established patterns; metadata-header type inference; streaming reader selection (or fallback documented).
