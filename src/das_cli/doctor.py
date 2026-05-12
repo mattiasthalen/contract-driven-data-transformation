@@ -11,6 +11,13 @@ from das_cli.config import load_das_config, load_source_config
 from das_cli.contracts.loader import discover_sources
 
 
+def _abfss_missing_account_name(bucket_url: str, credentials: dict[str, object]) -> bool:
+    """See ADR-0020: abfss URLs require `azure_storage_account_name` in credentials."""
+    return bucket_url.startswith(("abfss://", "abfs://")) and not credentials.get(
+        "azure_storage_account_name"
+    )
+
+
 @dataclass(frozen=True)
 class DoctorIssue:
     component: str
@@ -40,9 +47,28 @@ def run_doctor(das_yaml_path: Path | str) -> list[DoctorIssue]:
         if not creds.get("storage"):
             issues.append(DoctorIssue("target", "ducklake destination missing credentials.storage"))
     elif cfg.target.destination == "delta":
-        # See ADR-0017.
-        if not cfg.target.credentials.get("bucket_url"):
+        # See ADR-0017, ADR-0020.
+        bucket_url = cfg.target.credentials.get("bucket_url")
+        if not bucket_url:
             issues.append(DoctorIssue("target", "delta destination missing credentials.bucket_url"))
+        elif _abfss_missing_account_name(str(bucket_url), cfg.target.credentials):
+            issues.append(
+                DoctorIssue(
+                    "target",
+                    "delta destination uses abfss but credentials."
+                    "azure_storage_account_name is missing",
+                )
+            )
+
+    # See ADR-0020: when landing is on abfss, account_name is required so adlfs
+    # (and dlt's filesystem destination) can resolve credentials.
+    if _abfss_missing_account_name(cfg.landing.bucket_url, cfg.landing.credentials):
+        issues.append(
+            DoctorIssue(
+                "landing",
+                "landing uses abfss but credentials.azure_storage_account_name is missing",
+            )
+        )
 
     # Each source: parse _source.yml, ping the spec URL.
     contracts_root = (p.parent / cfg.contracts.root).resolve()

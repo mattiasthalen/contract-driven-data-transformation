@@ -120,7 +120,39 @@ end-to-end test against a real instance.
 |-------------|--------------------------------------------------------|
 | DuckDB      | Default; in-process, no container                      |
 | DuckLake    | Local DuckDB-file catalog (ADR-0016)                   |
-| Delta       | Local Delta tables on filesystem (ADR-0017)            |
+| Delta       | Local or abfss-backed Delta (ADR-0017, ADR-0020)       |
+
+### Cloud landing & destination (abfss / OneLake)
+
+`landing.bucket_url` and the delta destination's `bucket_url` accept
+`abfss://` URLs, with Azure auth surfaced through credentials (ADR-0020).
+Service-principal mode:
+
+```yaml
+landing:
+  bucket_url: "abfss://workspace@onelake.dfs.fabric.microsoft.com/lh.Lakehouse/Files/landing"
+  credentials:
+    azure_storage_account_name: onelake
+    azure_tenant_id: "{{ env_var('AZURE_TENANT_ID') }}"
+    azure_client_id: "{{ env_var('AZURE_CLIENT_ID') }}"
+    azure_client_secret: "{{ env_var('AZURE_CLIENT_SECRET') }}"
+
+target:
+  destination: delta
+  credentials:
+    bucket_url: "abfss://workspace@onelake.dfs.fabric.microsoft.com/lh.Lakehouse/Tables"
+    azure_storage_account_name: onelake
+    azure_tenant_id: "{{ env_var('AZURE_TENANT_ID') }}"
+    azure_client_id: "{{ env_var('AZURE_CLIENT_ID') }}"
+    azure_client_secret: "{{ env_var('AZURE_CLIENT_SECRET') }}"
+```
+
+Omit the `azure_client_*`/`azure_tenant_id` keys to fall back on
+`DefaultAzureCredential` (Azure CLI login, managed identity, env vars).
+Pointing `target.credentials.bucket_url` at `<lakehouse>.Lakehouse/Tables`
+combined with the default `dataset.prefix: das` produces the layout
+`Tables/das__<source>/<table>/`, which a schema-enabled Fabric Lakehouse
+reads as the schema `das__<source>`.
 
 ### Want a combination verified?
 

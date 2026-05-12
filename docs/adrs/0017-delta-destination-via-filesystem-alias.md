@@ -1,6 +1,6 @@
 # 0017. Delta destination via filesystem alias
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0020
 - **Date:** 2026-05-08
 - **Deciders:** mattiasthalen
 

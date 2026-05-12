@@ -1,13 +1,12 @@
 """P2: read landing files, project per ODCS, append to the warehouse.
 
 The warehouse is dlt-driven; supported destinations are dispatched in
-`_build_destination`. See ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016.
+`_build_destination`. See ADR-0004, ADR-0008, ADR-0012, ADR-0013, ADR-0016,
+ADR-0020.
 """
 
 from __future__ import annotations
 
-import gzip
-import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +25,7 @@ from das_cli.dlt_glue.schema_factory import (
     primary_keys_for,
 )
 from das_cli.models.das_yaml import TargetConfig
+from das_cli.pipelines import landing_fs
 from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
     load_latest_hash,
@@ -42,7 +42,7 @@ _TABLES_MODE = "evolve"
 
 
 def _build_destination(target: TargetConfig) -> Any:
-    """Construct a dlt destination from cfg.target. See ADR-0016.
+    """Construct a dlt destination from cfg.target. See ADR-0016, ADR-0020.
 
     Adding a new destination is one branch here plus a `dlt[<extra>]`
     entry in pyproject.toml. enable_dataset_name_normalization=False is
@@ -68,15 +68,20 @@ def _build_destination(target: TargetConfig) -> Any:
             enable_dataset_name_normalization=False,
         )
     if name == "delta":
-        # See ADR-0017: delta is an alias for filesystem; table_format is per-resource.
-        bucket_url = creds.get("bucket_url", "./das_delta")
+        # See ADR-0017, ADR-0020: delta is an alias for filesystem; bucket_url
+        # may be local or abfss. Remaining credentials (azure_*) forward to
+        # dlt's filesystem destination, which resolves them to the matching
+        # AzureCredentials class (incl. DefaultAzureCredential fallback when
+        # only `azure_storage_account_name` is present).
+        bucket_url = creds.pop("bucket_url", "./das_delta")
+        filesystem_credentials = creds or None
         return dlt.destinations.filesystem(
             bucket_url=bucket_url,
+            credentials=filesystem_credentials,
             enable_dataset_name_normalization=False,
         )
     raise ValueError(
-        f"Unsupported target.destination: {name!r}. "
-        f"Verified destinations: duckdb, ducklake, delta."
+        f"Unsupported target.destination: {name!r}. Verified destinations: duckdb, ducklake, delta."
     )
 
 
@@ -110,53 +115,22 @@ def _resolve_path(record: dict[str, Any], path: str) -> Any:
     return cur
 
 
-def count_landing_rows(landing_dir: Path) -> int:
-    """Count newline-delimited records across all *.jsonl[.gz] files in landing_dir.
+def count_landing_rows(bucket_url: str, credentials: dict[str, Any], sub_path: str) -> int:
+    """Count newline-delimited records across all *.jsonl[.gz] under sub_path.
 
-    Skips blank lines. Returns 0 if the directory is missing or empty. No JSON
-    parsing — purely a line count.
+    Skips blank lines. Returns 0 if the prefix is missing or empty. No JSON
+    parsing — purely a line count. Works against local and abfss URLs
+    (ADR-0020).
     """
-    if not landing_dir.exists():
-        return 0
-    total = 0
-    for f in landing_dir.rglob("*.jsonl*"):
-        if f.suffix == ".gz":
-            with gzip.open(f, "rt", encoding="utf-8") as fh:
-                for line in fh:
-                    if line.strip():
-                        total += 1
-        else:
-            with open(f, encoding="utf-8") as fh:
-                for line in fh:
-                    if line.strip():
-                        total += 1
-    return total
-
-
-def _iter_landing(landing_dir: Path) -> Iterator[dict[str, Any]]:
-    if not landing_dir.exists():
-        return
-    for f in sorted(landing_dir.rglob("*.jsonl*")):
-        if f.suffix == ".gz":
-            with gzip.open(f, "rt", encoding="utf-8") as fh:
-                yield from _iter_lines(fh)
-        else:
-            with open(f, encoding="utf-8") as fh:
-                yield from _iter_lines(fh)
-
-
-def _iter_lines(fh: Any) -> Iterator[dict[str, Any]]:
-    for line in fh:
-        line = line.strip()
-        if not line:
-            continue
-        yield json.loads(line)
+    return landing_fs.count_rows(bucket_url, credentials, sub_path)
 
 
 def _build_load_resource(
     contract: LoadedContract,
     *,
-    landing_dir: Path,
+    landing_bucket_url: str,
+    landing_credentials: dict[str, Any],
+    landing_sub_path: str,
     hash_exclude: set[str],
     primary_key: list[str],
     pipeline: dlt.Pipeline,
@@ -204,7 +178,9 @@ def _build_load_resource(
             change_filter = ChangeDetectionFilter(primary_key=primary_key, latest_hash=latest)
 
         def _projected_iter() -> Iterator[dict[str, Any]]:
-            for line in _iter_landing(landing_dir):
+            for line in landing_fs.iter_records(
+                landing_bucket_url, landing_credentials, landing_sub_path
+            ):
                 raw = line.get("_data", line)
                 # See ADR-0013: per-row extract stamp from line._dlt_load_id.
                 extract_load_id = line.get("_dlt_load_id")
@@ -294,11 +270,9 @@ def run_load(
         "data_type": cfg.defaults.schema_contract.data_type,
     }
 
-    bucket_url = cfg.landing.bucket_url
-    if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
-        landing_root = Path(bucket_url).expanduser()
-    else:
-        landing_root = Path(bucket_url)
+    # See ADR-0020: landing bucket_url may be local or abfss; landing_fs handles both.
+    landing_bucket_url = cfg.landing.bucket_url
+    landing_credentials = cfg.landing.credentials
 
     # See ADR-0017: per-destination table format. Currently only delta sets a value.
     table_format: str | None = "delta" if cfg.target.destination == "delta" else None
@@ -319,7 +293,9 @@ def run_load(
             )
             res = _build_load_resource(
                 c,
-                landing_dir=landing_root / src.name / c.resource_name,
+                landing_bucket_url=landing_bucket_url,
+                landing_credentials=landing_credentials,
+                landing_sub_path=f"{src.name}/{c.resource_name}",
                 hash_exclude=hash_exclude,
                 primary_key=primary_keys_for(c.contract),
                 pipeline=pipeline,

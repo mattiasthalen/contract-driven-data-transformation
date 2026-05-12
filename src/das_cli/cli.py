@@ -787,10 +787,7 @@ def load(
         if source is not None:
             sources_to_count = [src for src in sources_to_count if src.name == source]
         bucket_url = cfg.landing.bucket_url
-        if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
-            landing_root = Path(bucket_url).expanduser()
-        else:
-            landing_root = Path(bucket_url)
+        landing_credentials = cfg.landing.credentials
         for src in sources_to_count:
             contracts = load_source_contracts(src.path)
             if only:
@@ -798,7 +795,9 @@ def load(
                 contracts = [c for c in contracts if c.resource_name in wanted]
             for c in contracts:
                 table = c.contract.primary_schema.physicalName or c.resource_name
-                totals[table] = count_landing_rows(landing_root / src.name / c.resource_name)
+                totals[table] = count_landing_rows(
+                    bucket_url, landing_credentials, f"{src.name}/{c.resource_name}"
+                )
 
     try:
         if mode is None:
