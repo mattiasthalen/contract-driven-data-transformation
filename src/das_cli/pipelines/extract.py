@@ -12,7 +12,7 @@ from das_cli.contracts.loader import load_source_contracts
 from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
 from das_cli.dlt_glue.landing_fs import count_landing_records, landing_fs
 from das_cli.dlt_glue.source_factory import build_extract_resources
-from das_cli.models.das_yaml import _parse_azure_credentials
+from das_cli.models.das_yaml import parse_azure_credentials
 from das_cli.progress import ProgressHandle
 
 
@@ -85,7 +85,7 @@ def run_extract(
     # See ADR-0013 for partition rationale.
     bucket_url = cfg.landing.bucket_url.rstrip("/")
 
-    azure = _parse_azure_credentials(cfg.landing.credentials, cfg.landing.bucket_url)
+    azure = parse_azure_credentials(cfg.landing.credentials, cfg.landing.bucket_url)
     dlt_creds: object = (
         build_dlt_azure_credentials(azure) if azure else (cfg.landing.credentials or None)
     )

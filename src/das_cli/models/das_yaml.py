@@ -96,7 +96,7 @@ def is_azure_url(url: str) -> bool:
     return url.startswith(_AZURE_SCHEMES)
 
 
-def _parse_azure_credentials(
+def parse_azure_credentials(
     creds: dict[str, Any], bucket_url: str
 ) -> AzureServicePrincipalAuth | AzureDefaultAuth | None:
     """Return a typed AzureCredentials when bucket_url is Azure, else None.

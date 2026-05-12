@@ -19,8 +19,8 @@ from fsspec.spec import AbstractFileSystem
 from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
 from das_cli.models.das_yaml import (
     LandingConfig,
-    _parse_azure_credentials,
     is_azure_url,
+    parse_azure_credentials,
 )
 
 
@@ -33,7 +33,7 @@ def landing_fs(landing: LandingConfig) -> tuple[AbstractFileSystem, str]:
     """
     url = landing.bucket_url
     if is_azure_url(url):
-        azure = _parse_azure_credentials(landing.credentials, url)
+        azure = parse_azure_credentials(landing.credentials, url)
         opts = _adlfs_storage_options(azure)
         fs, root = fsspec.core.url_to_fs(url, **opts)
         return fs, root

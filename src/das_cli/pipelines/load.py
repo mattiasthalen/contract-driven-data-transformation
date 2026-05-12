@@ -25,7 +25,7 @@ from das_cli.dlt_glue.schema_factory import (
     is_decimal_column,
     primary_keys_for,
 )
-from das_cli.models.das_yaml import LandingConfig, TargetConfig, _parse_azure_credentials
+from das_cli.models.das_yaml import LandingConfig, TargetConfig, parse_azure_credentials
 from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
     load_latest_hash,
@@ -71,7 +71,7 @@ def _build_destination(target: TargetConfig) -> Any:
         # See ADR-0017: delta is an alias for filesystem; table_format is per-resource.
         # See ADR-0020: typed Azure credentials when bucket_url is abfs[s]:// / az://.
         bucket_url = creds.get("bucket_url", "./das_delta")
-        azure = _parse_azure_credentials(creds, bucket_url)
+        azure = parse_azure_credentials(creds, bucket_url)
         dlt_creds = build_dlt_azure_credentials(azure) if azure else None
         return dlt.destinations.filesystem(
             bucket_url=bucket_url,
