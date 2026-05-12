@@ -165,35 +165,36 @@ destination and threads them through.
   assertion now exercises the same code path that production `das ingest`
   exercises.
 
-### D. ADR-0020 update
+### D. New ADR-0021 superseding ADR-0020
 
-ADR-0020 is merged to main as of `fc052b5`. Per the project's ADR lifecycle,
-Decision and Context sections are immutable post-merge — but the
-"OneLake from outside Fabric runtime" *Consequences* bullet explicitly stated
-"read-back via DuckDB-Delta extension does not [work]" and "Tracked as a
-follow-up". Updating that paragraph to reflect the resolved state matches the
-same in-place-edit category as a Status field update — recording that a
-documented follow-up has landed rather than re-deciding anything.
+ADRs in this project are immutable post-merge — even Consequences sections.
+The only in-place edit allowed is the Status field. To record the resolved
+DuckDB read-back gap, author a new ADR-0021 that supersedes ADR-0020 and
+restates the operative pieces verbatim.
 
-The edit:
+The work:
 
-- Drop the "**OneLake from outside Fabric runtime: write paths work, read-back
-  via DuckDB-Delta extension does not.**" qualifier from the first sentence.
-- Remove the paragraph starting "Verified end-to-end on OneLake from outside
-  Fabric: extract → JSONL ...The remaining gap is the **read-back** path..."
-  through "...Tracked as a follow-up." and replace it with a paragraph
-  describing the three-surface workaround as a stable triple:
-  (a) adlfs DFS→Blob host rewrite + credential object via `kwargs=`,
-  (b) Rust object_store via `deltalake_storage_options` + `use_fabric_endpoint`,
-  (c) DuckDB via `CREATE OR REPLACE SECRET ... PROVIDER ACCESS_TOKEN` issued
-  inside `open_sql_client`.
+- Create `docs/adrs/0021-onelake-duckdb-readback-via-access-token-secret.md`
+  with `Status: Supersedes ADR-0020`, `Date: 2026-05-12`, Context section
+  summarising ADR-0020's three-surface picture (adlfs / object_store / DuckDB)
+  and noting that the DuckDB surface was left as a follow-up, Decision section
+  describing the `open_sql_client` helper and the
+  `PROVIDER ACCESS_TOKEN ACCOUNT_NAME 'onelake'` secret shape, Alternatives
+  Considered restating Approach A vs B vs C from the spec, and Consequences
+  describing the three-surface workaround as a stable triple.
+- Flip ADR-0020 Status from `Accepted` to `Superseded by ADR-0021` (the only
+  in-place edit allowed on a merged ADR).
+- Add the ADR-0021 row to `docs/adrs/README.md` and update the ADR-0020 row's
+  Status column.
+- The Decision/Context of ADR-0021 restates the operative pieces of ADR-0020
+  (so the doc tree is internally complete without back-references) plus the
+  new DuckDB decision. ADR-0020 stays in the repo as historical record.
 
-**Recommendation: in-place edit.** ADR-0020's Decision and Context are
-unchanged; only the Consequences narrative catches up with a documented
-follow-up. An alternative — write ADR-0021 "OneLake DuckDB read-back via
-PROVIDER ACCESS_TOKEN secret" with Status: Supersedes ADR-0020 — is rejected
-because nothing in the original decision is being superseded; this is a
-gap-fix inside the contract surface ADR-0020 already described.
+ADR-0021 is narrowly named after the new decision but operationally
+supersedes ADR-0020 in full per the project's binary supersession convention
+(`Status: Accepted | Superseded by ADR-MMMM`). Pointer comments in code that
+reference ADR-0020 may be updated opportunistically to point at ADR-0021 when
+touched, but a sweep is out of scope.
 
 ## Alternatives considered
 
@@ -259,4 +260,6 @@ gap-fix inside the contract surface ADR-0020 already described.
 | `src/das_cli/pipelines/load.py` | Capture parsed `azure` + `bucket_url` once in `_build_destination`; thread them through `_build_load_resource` → `load_latest_hash`. |
 | `tests/unit/test_azure_credentials.py` | New SQL-shape assertions for the Fabric / non-Fabric branches (extend existing file). |
 | `tests/e2e/destinations/test_delta_azure.py` | Reader uses `open_sql_client(...)`. |
-| `docs/adrs/0020-azure-landing-and-delta-via-fsspec-and-typed-credentials.md` | Update the read-back paragraph in Consequences. |
+| `docs/adrs/0021-onelake-duckdb-readback-via-access-token-secret.md` | New ADR; Supersedes ADR-0020; restates A/B/C/D + adds DuckDB read-back decision. |
+| `docs/adrs/0020-azure-landing-and-delta-via-fsspec-and-typed-credentials.md` | Status field flip only: `Accepted` → `Superseded by ADR-0021`. |
+| `docs/adrs/README.md` | Add ADR-0021 row; update ADR-0020 row's Status column. |
