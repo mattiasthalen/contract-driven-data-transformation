@@ -109,12 +109,17 @@ CREATE OR REPLACE SECRET das_fabric_<sanitized_scope> (
 )
 ```
 
+The `<sanitized_scope>` follows dlt's own convention (`duckdb/sql_client.py:240`):
+lower-case the scope and strip every non-letter character. Example: scope
+`abfss://onelake.dfs.fabric.microsoft.com/<item>/Tables/...` →
+`abfssonelakedfsfabricmicrosoftcomitemTables`. Prefixed with `das_fabric_` so
+the secret name does not collide with dlt's `<dataset>_<sanitized>` secret.
+Both secrets can coexist; DuckDB picks the longest matching SCOPE per request.
+
 Token acquired via the existing `_acquire_storage_bearer_token(azure)` (promoted
 from `_`-private to public: `acquire_storage_bearer_token`). Scope strips the
-`<container>@` prefix to match DuckDB's longest-SCOPE-match rule and dlt's
-internal convention. Secret name is namespaced `das_fabric_*` so it does not
-collide with dlt's `<dataset>_*` secret — both can coexist; DuckDB picks the
-longest matching SCOPE for any given request.
+`<container>@` prefix to mirror dlt's internal convention
+(`duckdb/sql_client.py:303`).
 
 ### B. Call-site plumbing
 
@@ -142,11 +147,13 @@ destination and threads them through.
 
 ### C. Tests
 
-- **Unit** (`tests/unit/dlt_glue/test_azure_credentials.py`): mock dlt's
+- **Unit** (extend `tests/unit/test_azure_credentials.py`): mock dlt's
   sql_client and `acquire_storage_bearer_token`; assert the emitted SQL string
-  for the OneLake branch contains the right `TYPE AZURE`, `PROVIDER
-  ACCESS_TOKEN`, `ACCOUNT_NAME 'onelake'`, masked token, and the
-  container-stripped scope. Assert *no* CREATE SECRET is issued for
+  for the OneLake branch contains `TYPE AZURE`, `PROVIDER ACCESS_TOKEN`,
+  `ACCOUNT_NAME 'onelake'`, the masked token, and the container-stripped
+  scope (e.g. `abfss://onelake.dfs.fabric.microsoft.com/<item>/...`, no
+  `<workspace>@` prefix — mirrors how dlt itself strips scopes in
+  `duckdb/sql_client.py:303`). Assert *no* CREATE SECRET is issued for
   `abfss://acct.dfs.core.windows.net/...` (standard ADLS Gen2) or for
   `./local/path` (no `azure`).
 - **Integration** (`tests/integration/test_load_pipeline_delta.py`,
@@ -181,11 +188,12 @@ The edit:
   (c) DuckDB via `CREATE OR REPLACE SECRET ... PROVIDER ACCESS_TOKEN` issued
   inside `open_sql_client`.
 
-If the user prefers stricter ADR hygiene, the alternative is to add a new
-ADR-0021 ("OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret") with
-Status: Supersedes ADR-0020. Recommendation: the in-place edit. The Decision
-and Context of ADR-0020 are unchanged; only the Consequences narrative
-catches up with a documented follow-up.
+**Recommendation: in-place edit.** ADR-0020's Decision and Context are
+unchanged; only the Consequences narrative catches up with a documented
+follow-up. An alternative — write ADR-0021 "OneLake DuckDB read-back via
+PROVIDER ACCESS_TOKEN secret" with Status: Supersedes ADR-0020 — is rejected
+because nothing in the original decision is being superseded; this is a
+gap-fix inside the contract surface ADR-0020 already described.
 
 ## Alternatives considered
 
@@ -249,6 +257,6 @@ catches up with a documented follow-up.
 | `src/das_cli/dlt_glue/azure_credentials.py` | Add `open_sql_client`, `_install_fabric_duckdb_secret`, rename `_acquire_storage_bearer_token` → `acquire_storage_bearer_token`. |
 | `src/das_cli/pipelines/change_detection.py` | `load_latest_hash` accepts `bucket_url=` and `azure=`, uses `open_sql_client`. |
 | `src/das_cli/pipelines/load.py` | Capture parsed `azure` + `bucket_url` once in `_build_destination`; thread them through `_build_load_resource` → `load_latest_hash`. |
-| `tests/unit/dlt_glue/test_azure_credentials.py` | New SQL-shape assertions for the Fabric / non-Fabric branches. |
+| `tests/unit/test_azure_credentials.py` | New SQL-shape assertions for the Fabric / non-Fabric branches (extend existing file). |
 | `tests/e2e/destinations/test_delta_azure.py` | Reader uses `open_sql_client(...)`. |
 | `docs/adrs/0020-azure-landing-and-delta-via-fsspec-and-typed-credentials.md` | Update the read-back paragraph in Consequences. |
