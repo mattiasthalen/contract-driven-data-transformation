@@ -164,6 +164,54 @@ customProperties:
   - { property: das.cursor, value: modified_at }
 ```
 
+### Other source shapes
+
+Only `_source.yml` varies per source type. The `das.yaml` workspace config
+and the contract shape are the same regardless of source.
+
+**OpenAPI / REST** — produced by `das source add --type openapi --url
+https://api.example.com/v1`:
+
+```yaml
+type: openapi
+endpoint: https://api.example.com/v1
+spec:
+  kind: openapi
+  swagger_url: https://api.example.com/v1/swagger.json
+auth:
+  type: none
+ownership:
+  team: data-platform
+```
+
+Resource contracts under OpenAPI sources need an extra `das.endpoint`
+custom property so the extractor knows which path to hit and how to
+unwrap the response. (ADR-0014, ADR-0015.)
+
+```yaml
+customProperties:
+  - property: das.endpoint
+    value:
+      path: /Customers
+      response_path: $.value
+```
+
+**SQL** — produced by `das source add --type sql --url
+"oracle+oracledb://oracle-host:1521/?service_name=XEPDB1"`. Credentials
+are templated into the URL via `env_var`; the matching `.env` block is
+written by the same command. (ADR-0018.)
+
+```yaml
+type: sql
+endpoint: "oracle+oracledb://{{ env_var('FINANCE__USERNAME') }}:{{ env_var('FINANCE__PASSWORD') }}@oracle-host:1521/?service_name=XEPDB1"
+spec:
+  kind: sql
+auth:
+  type: none
+ownership:
+  team: data-platform
+```
+
 ## Concepts
 
 - **Contract** — an [ODCS v3](https://bitol-io.github.io/open-data-contract-standard/)
