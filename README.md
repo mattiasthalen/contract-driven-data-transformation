@@ -72,6 +72,22 @@ das contract bootstrap finance
 das ingest finance
 ```
 
+For a CSV source (local files), point das at a directory of CSV files.
+`das contract bootstrap` walks the directory and emits one contract per
+file; widen `das.spec_ref.path` to a glob if you want monthly drops
+combined into a single resource (ADR-0022):
+
+```bash
+das source add accounts \
+  --type filesystem \
+  --url ./data/accounts/
+
+das contract bootstrap accounts
+# Edit contracts/accounts/*.odcs.yaml — widen `path` to a glob and refine types.
+
+das ingest accounts
+```
+
 After `das ingest`:
 
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
@@ -248,6 +264,7 @@ end-to-end test against a real instance.
 | OpenAPI / REST      | Per-resource `das.endpoint` (ADR-0014, 0015)           |
 | Oracle (oracledb)   | SQLAlchemy reflection (ADR-0018); Oracle Free          |
 | SQL Server (pyodbc) | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
+| CSV (local)         | Filesystem source via dlt (ADR-0022); glob across files |
 
 ### Verified destinations (against OData / AdventureWorks)
 
