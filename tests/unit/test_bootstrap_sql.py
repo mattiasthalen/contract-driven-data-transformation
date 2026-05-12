@@ -254,3 +254,68 @@ def test_logical_for_falls_back_to_string_for_pickle_type() -> None:
     logical, physical = _logical_for(col)
     assert logical == "string"
     assert physical is None
+
+
+def test_logical_for_oracle_number_with_scale_maps_to_decimal() -> None:
+    """oracle.NUMBER extends both Numeric and Integer; scale>0 must win as decimal.
+
+    Regression: previously the Integer branch in _logical_for fired first, so
+    NUMBER(12,2) became logicalType=integer and lost its scale. That broke
+    P2's decimal coercion in _project_record (see ADR-0018 Consequences) and
+    failed the Oracle e2e load with `amount__v_text` variant rejection.
+    """
+    from sqlalchemy import Column
+    from sqlalchemy.dialects.oracle import NUMBER
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("amount", NUMBER(12, 2))
+    logical, physical = _logical_for(col)
+    assert logical == "number"
+    assert physical == "decimal(12,2)"
+
+
+def test_logical_for_oracle_number_scale_zero_falls_through_to_integer() -> None:
+    """NUMBER(p, 0) is integer-like in Oracle (driver returns int with asdecimal=False).
+
+    The Numeric-with-scale guard added for the NUMBER(p, s>0) case must let
+    scale==0 fall through to the Integer branch so this stays integer.
+    """
+    from sqlalchemy import Column
+    from sqlalchemy.dialects.oracle import NUMBER
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("order_id", NUMBER(10, 0))
+    logical, physical = _logical_for(col)
+    assert logical == "integer"
+    assert physical is None
+
+
+def test_logical_for_generic_numeric_scale_zero_maps_to_decimal() -> None:
+    """SQLAlchemy generic Numeric(10, 0) is NOT Integer-derived — keep mapping to decimal.
+
+    This pins the fallback Numeric branch in _logical_for; without it, removing
+    that branch would silently make Numeric(10, 0) fall all the way through to
+    the `("string", None)` default.
+    """
+    from sqlalchemy import Column, Numeric
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("qty", Numeric(10, 0))
+    logical, physical = _logical_for(col)
+    assert logical == "number"
+    assert physical == "decimal(10,0)"
+
+
+def test_logical_for_generic_numeric_no_precision_scale_maps_to_number_none() -> None:
+    """Numeric() with no precision or scale → ('number', None)."""
+    from sqlalchemy import Column, Numeric
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("qty", Numeric())
+    logical, physical = _logical_for(col)
+    assert logical == "number"
+    assert physical is None
