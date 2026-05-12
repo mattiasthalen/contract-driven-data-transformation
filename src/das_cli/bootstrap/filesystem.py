@@ -296,9 +296,7 @@ def _build_qvd_contract(file_path: Path, *, source_name: str) -> LoadedContract:
                 properties=properties,
             )
         ],
-        customProperties=[
-            CustomProperty(property="das.spec_ref", value=spec_ref_value)
-        ],
+        customProperties=[CustomProperty(property="das.spec_ref", value=spec_ref_value)],
     )
     return LoadedContract(
         path=Path(f"{resource_name}.odcs.yaml"),
@@ -315,7 +313,7 @@ def _read_qvd_columns_and_types(file_path: Path) -> tuple[list[str], list[str]]:
     chunks = QvdTable.from_qvd(file_path, chunk_size=1)
     columns: list[str] = []
     types: list[str] = []
-    for chunk in chunks:  # type: ignore[union-attr]
+    for chunk in chunks:
         columns = list(chunk.columns)
         if not chunk.data:
             # First chunk has no rows — empty table; default all types to string.

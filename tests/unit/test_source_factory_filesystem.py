@@ -183,9 +183,7 @@ def test_filesystem_qvd_resource_yields_blob_wrapped_rows(tmp_path: Path) -> Non
 
     from pyqvd import QvdTable
 
-    t = QvdTable.from_dict(
-        {"columns": ["id", "name"], "data": [[1, "Alice"], [2, "Bob"]]}
-    )
+    t = QvdTable.from_dict({"columns": ["id", "name"], "data": [[1, "Alice"], [2, "Bob"]]})
     buf = _io.BytesIO()
     t.to_stream(buf)
     (tmp_path / "customers.qvd").write_bytes(buf.getvalue())

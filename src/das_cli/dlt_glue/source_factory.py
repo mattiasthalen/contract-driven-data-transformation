@@ -248,8 +248,7 @@ def _select_file_reader(format_name: str) -> Any:
 
         return qvd_reader.read_rows
     raise ValueError(
-        f"No file reader for format '{format_name}'. "
-        "Supported: csv, excel, xml, qvd."
+        f"No file reader for format '{format_name}'. " "Supported: csv, excel, xml, qvd."
     )
 
 

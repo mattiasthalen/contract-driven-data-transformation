@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import io
-from pathlib import Path
-
-import pytest
 
 from das_cli.contracts.filesystem_spec_ref import FilesystemSpecRef
 from das_cli.dlt_glue.file_readers.qvd import read_rows
@@ -109,7 +106,7 @@ def test_streaming_does_not_load_full_file() -> None:
 
 def test_many_rows_traverse_multiple_chunks() -> None:
     """Force chunk-boundary crossing: 25k rows at chunk_size=10_000 → 3 chunks."""
-    rows = [[i] for i in range(25_000)]
+    rows: list[list[object]] = [[i] for i in range(25_000)]
     body = make_qvd_bytes(columns=["id"], rows=rows)
     fi = _FakeFileItem(body)
     out = list(read_rows(fi, _spec()))

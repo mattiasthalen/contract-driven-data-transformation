@@ -32,9 +32,7 @@ def _stage_qvd(data_dir: Path) -> None:
     (data_dir / "customers.qvd").write_bytes(buf.getvalue())
 
 
-def test_qvd_to_duckdb_with_provenance(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_qvd_to_duckdb_with_provenance(workspace: Path, cli_runner: CliRunner) -> None:
     """QVD → DuckDB with type-aware schema + inject for provenance."""
 
     data_dir = workspace / "data"
@@ -102,7 +100,7 @@ def test_qvd_to_duckdb_with_provenance(
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
         rows = db.execute(
-            'SELECT customer_id, name, amount, source_file '
+            "SELECT customer_id, name, amount, source_file "
             'FROM "das__files".customers ORDER BY customer_id'
         ).fetchall()
     finally:

@@ -38,7 +38,7 @@ def read_rows(file_item: Any, spec_ref: FilesystemSpecRef) -> Iterator[dict[str,
     with file_item.open(mode="rb") as binary:
         chunks = QvdTable.from_stream(binary, chunk_size=_CHUNK_SIZE)
         # When chunk_size is set, from_stream returns Iterator[QvdTable].
-        chunks_iter: Iterator[QvdTable] = chunks  # type: ignore[assignment]
+        chunks_iter: Iterator[QvdTable] = chunks
         yield from apply_inject(
             _rows_from_chunks(chunks_iter),
             inject=spec_ref.inject,
@@ -51,9 +51,7 @@ def _rows_from_chunks(chunks: Iterator[Any]) -> Iterator[dict[str, Any]]:
     for chunk in chunks:
         columns = list(chunk.columns)
         for row in chunk.data:
-            yield {
-                col: _unwrap(cell) for col, cell in zip(columns, row, strict=False)
-            }
+            yield {col: _unwrap(cell) for col, cell in zip(columns, row, strict=False)}
 
 
 def _unwrap(cell: Any) -> Any:
@@ -79,9 +77,8 @@ def _build_inject_context(file_item: Any) -> dict[str, Any]:
         or getattr(file_item, "file_url", None)
         or ""
     )
-    mtime = (
-        (file_item.get("modification_date") if hasattr(file_item, "get") else None)
-        or getattr(file_item, "modification_date", None)
+    mtime = (file_item.get("modification_date") if hasattr(file_item, "get") else None) or getattr(
+        file_item, "modification_date", None
     )
 
     return {
