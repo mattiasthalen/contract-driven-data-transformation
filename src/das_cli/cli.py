@@ -568,6 +568,11 @@ def contract_bootstrap(
         from das_cli.bootstrap.sql import bootstrap_sql_contracts
 
         loaded = bootstrap_sql_contracts(scfg, source_name=source)
+    elif scfg.spec.kind == "filesystem":
+        # See ADR-0022.
+        from das_cli.bootstrap.filesystem import bootstrap_filesystem_contracts
+
+        loaded = bootstrap_filesystem_contracts(scfg, source_name=source)
     else:
         die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
         return
