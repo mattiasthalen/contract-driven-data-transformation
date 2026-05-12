@@ -443,6 +443,13 @@ def contract_bootstrap(
         str | None,
         typer.Option("--only", help="Comma-separated resource names to limit output."),
     ] = None,
+    xpath: Annotated[
+        str | None,
+        typer.Option(
+            "--xpath",
+            help="XPath for filesystem .xml record extraction (e.g. //customer).",
+        ),
+    ] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     force: Annotated[bool, typer.Option("--force")] = False,
 ) -> None:
@@ -456,7 +463,9 @@ def contract_bootstrap(
     from das_cli.exit_codes import GENERIC, USAGE
     from das_cli.output import die, info, success
 
-    src_dir = Path("contracts") / source
+    config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
+    contracts_root = config_path.parent / "contracts"
+    src_dir = contracts_root / source
     if not src_dir.is_dir():
         die(f"Source '{source}' not found at {src_dir}", code=USAGE)
 
@@ -585,7 +594,12 @@ def contract_bootstrap(
         # See ADR-0022.
         from das_cli.bootstrap.filesystem import bootstrap_filesystem_contracts
 
-        loaded = bootstrap_filesystem_contracts(scfg, source_name=source)
+        try:
+            loaded = bootstrap_filesystem_contracts(
+                scfg, source_name=source, xpath=xpath
+            )
+        except ValueError as exc:
+            die(str(exc), code=USAGE)
     else:
         die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
         return

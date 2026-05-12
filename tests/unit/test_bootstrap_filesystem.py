@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from das_cli.bootstrap.filesystem import bootstrap_filesystem_contracts
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.models.source_yml import SourceConfig
@@ -175,5 +177,85 @@ def test_xlsx_skips_empty_sheet(tmp_path: Path) -> None:
     wb.save(tmp_path / "wb.xlsx")
 
     contracts = bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
+    assert len(contracts) == 1
+    assert contracts[0].contract.primary_schema.properties == []
+
+
+def test_xml_emits_one_contract_per_file(tmp_path: Path) -> None:
+    (tmp_path / "customers.xml").write_text(
+        '<?xml version="1.0"?>\n<customers>\n'
+        "  <customer><id>1</id><name>Alice</name></customer>\n"
+        "</customers>\n"
+    )
+    (tmp_path / "orders.xml").write_text(
+        '<?xml version="1.0"?>\n<orders>\n'
+        "  <customer><order_id>10</order_id></customer>\n"
+        "</orders>\n"
+    )
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files", xpath="//customer"
+    )
+    names = sorted(c.resource_name for c in contracts)
+    assert names == ["customers", "orders"]
+
+
+def test_xml_columns_taken_from_first_element(tmp_path: Path) -> None:
+    (tmp_path / "x.xml").write_text(
+        '<?xml version="1.0"?>\n<root>\n'
+        '  <customer id="1"><name>Alice</name><email>a@x</email></customer>\n'
+        "</root>\n"
+    )
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files", xpath="//customer"
+    )
+    schema = contracts[0].contract.primary_schema
+    assert sorted(p.name for p in schema.properties) == ["email", "id", "name"]
+
+
+def test_xml_types_default_to_string(tmp_path: Path) -> None:
+    (tmp_path / "x.xml").write_text(
+        '<?xml version="1.0"?>\n<root><customer><id>1</id></customer></root>'
+    )
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files", xpath="//customer"
+    )
+    types = [p.logicalType for p in contracts[0].contract.primary_schema.properties]
+    assert types == ["string"]
+
+
+def test_xml_spec_ref_records_xpath_and_filename(tmp_path: Path) -> None:
+    from das_cli.contracts.custom_properties import get_das_value
+
+    (tmp_path / "customers.xml").write_text(
+        '<?xml version="1.0"?>\n<root><customer><id>1</id></customer></root>'
+    )
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files", xpath="//customer"
+    )
+    spec_ref = get_das_value(
+        contracts[0].contract.custom_properties, "das.spec_ref"
+    )
+    assert spec_ref == {
+        "kind": "filesystem",
+        "format": "xml",
+        "path": "customers.xml",
+        "xpath": "//customer",
+    }
+
+
+def test_xml_no_xpath_raises_when_xml_present(tmp_path: Path) -> None:
+    (tmp_path / "x.xml").write_text("<root/>")
+    with pytest.raises(ValueError, match="--xpath is required"):
+        bootstrap_filesystem_contracts(_scfg(str(tmp_path)), source_name="files")
+
+
+def test_xml_no_match_emits_empty_schema(tmp_path: Path) -> None:
+    """A file where xpath matches nothing produces a contract with no properties."""
+    (tmp_path / "x.xml").write_text(
+        '<?xml version="1.0"?>\n<root><other/></root>'
+    )
+    contracts = bootstrap_filesystem_contracts(
+        _scfg(str(tmp_path)), source_name="files", xpath="//customer"
+    )
     assert len(contracts) == 1
     assert contracts[0].contract.primary_schema.properties == []

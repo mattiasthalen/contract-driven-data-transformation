@@ -24,10 +24,17 @@ def bootstrap_filesystem_contracts(
     scfg: SourceConfig,
     *,
     source_name: str,
+    xpath: str | None = None,
 ) -> list[LoadedContract]:
     """Walk `scfg.endpoint` and emit one ODCS contract per discoverable file.
 
-    Plan #1 supports CSV only. Excel/XML/QVD discovery lands in follow-up PRs.
+    Plan #1 supports CSV; Plan #2 supports Excel; Plan #3 supports XML.
+    QVD discovery lands in Plan #4.
+
+    `xpath` (optional) is the XPath expression used to extract records from
+    each .xml file. Required only if the endpoint contains .xml files;
+    csv/xlsx don't use it.
+
     Local paths only at the moment; blob endpoints (`az://`, `s3://`) require
     fsspec wiring and are deferred to a follow-up.
     """
@@ -51,7 +58,15 @@ def bootstrap_filesystem_contracts(
             out.append(_build_csv_contract(path, source_name=source_name))
         elif suffix == ".xlsx":
             out.extend(_build_excel_contracts(path, source_name=source_name))
-        # xml/qvd dispatch lands in their follow-up plans under ADR-0022.
+        elif suffix == ".xml":
+            if not xpath:
+                raise ValueError(
+                    "--xpath is required for filesystem bootstrap with .xml files"
+                )
+            out.append(
+                _build_xml_contract(path, source_name=source_name, xpath=xpath)
+            )
+        # qvd dispatch lands in its follow-up plan under ADR-0022.
     return out
 
 
@@ -182,3 +197,76 @@ def _make_excel_contract(
         resource_name=resource_name,
         contract=contract,
     )
+
+
+def _build_xml_contract(
+    file_path: Path, *, source_name: str, xpath: str
+) -> LoadedContract:
+    """Emit one LoadedContract for an .xml file by inspecting the first xpath match."""
+    resource_name = snake_case(file_path.stem)
+    columns = _read_xml_columns(file_path, xpath=xpath)
+    properties = [
+        OdcsProperty(name=col, logicalType="string") for col in sorted(columns)
+    ]
+    spec_ref_value = {
+        "kind": "filesystem",
+        "format": "xml",
+        "path": file_path.name,
+        "xpath": xpath,
+    }
+    contract = OdcsContract(
+        apiVersion="v3.0.0",
+        kind="DataContract",
+        id=f"{source_name}.{resource_name}",
+        name=resource_name,
+        version="0.1.0",
+        status="draft",
+        info=OdcsInfo(title=resource_name, owner="data-platform"),
+        schema=[
+            OdcsSchema(
+                name=resource_name,
+                physicalName=resource_name,
+                physicalType="table",
+                properties=properties,
+            )
+        ],
+        customProperties=[
+            CustomProperty(property="das.spec_ref", value=spec_ref_value)
+        ],
+    )
+    return LoadedContract(
+        path=Path(f"{resource_name}.odcs.yaml"),
+        resource_name=resource_name,
+        contract=contract,
+    )
+
+
+def _read_xml_columns(file_path: Path, *, xpath: str) -> list[str]:
+    """Inspect the first xpath match in `file_path` and return its column names.
+
+    Returns [] when the file has no matches.
+    """
+    from lxml import etree
+
+    # Last path segment is the target tag.
+    last = xpath.split("/")[-1]
+    if ":" in last:
+        # Namespaced xpath at bootstrap time isn't supported in v1 — the
+        # walker has no spec_ref.namespaces to resolve the prefix against.
+        # Users with namespaced XML hand-write the contract after bootstrap.
+        return []
+    target_tag = last
+
+    with file_path.open("rb") as fh:
+        events = etree.iterparse(fh, events=("end",), tag=target_tag)
+        for _event, elem in events:
+            attrs = list(elem.attrib.keys())
+            children = [child.tag for child in elem]
+            # Strip namespace prefixes if any sneaked through.
+            cols = [
+                t.split("}", 1)[1] if t.startswith("{") else t
+                for t in [*attrs, *children]
+            ]
+            elem.clear()
+            return cols
+    return []
