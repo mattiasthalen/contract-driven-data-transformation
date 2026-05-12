@@ -57,16 +57,36 @@ def _logical_for(col: Column[Any]) -> tuple[str, str | None]:
     Falls back to ('string', None) for unknown types. See ADR-0018.
     """
     sa_type = col.type
+
+    # Numeric-with-scale must be detected BEFORE the Integer branches: oracle.NUMBER
+    # extends both Numeric and Integer (sqlalchemy/dialects/oracle/types.py), so the
+    # Integer branch would otherwise catch NUMBER(p,s>0) and lose the scale — which
+    # then breaks P2's decimal coercion in pipelines/load.py::_project_record.
+    # scale == 0 (or None) falls through so NUMBER(p,0) stays integer-like, matching
+    # Oracle's own driver behavior (asdecimal=False ⇒ int).
+    if isinstance(sa_type, Numeric) and not isinstance(sa_type, Float):
+        scale = sa_type.scale
+        if scale is not None and scale > 0:
+            precision = sa_type.precision
+            if precision is not None:
+                return ("number", f"decimal({precision},{scale})")
+            return ("number", None)
+
     if isinstance(sa_type, BigInteger):
         return ("integer", "bigint")
     if isinstance(sa_type, Integer | SmallInteger):
         return ("integer", None)
+
+    # Generic Numeric with scale == 0 or unspecified that didn't get caught by the
+    # Integer branches above (e.g. MSSQL / Postgres NUMERIC(10,0), or NUMERIC with
+    # no precision/scale at all).
     if isinstance(sa_type, Numeric) and not isinstance(sa_type, Float):
         precision = sa_type.precision
         scale = sa_type.scale
         if precision is not None and scale is not None:
             return ("number", f"decimal({precision},{scale})")
         return ("number", None)
+
     if isinstance(sa_type, Float):
         return ("number", None)
     if isinstance(sa_type, Boolean):
