@@ -17,6 +17,7 @@ from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.loader import LoadedContract, discover_sources, load_source_contracts
 from das_cli.dlt_glue.azure_credentials import (
+    build_adlfs_kwargs,
     build_deltalake_storage_options,
     build_dlt_azure_credentials,
 )
@@ -76,10 +77,11 @@ def _build_destination(target: TargetConfig) -> Any:
         bucket_url = creds.get("bucket_url", "./das_delta")
         azure = parse_azure_credentials(creds, bucket_url)
         dlt_creds = build_dlt_azure_credentials(azure, bucket_url=bucket_url) if azure else None
-        # For OneLake / Fabric, additionally pass `use_fabric_endpoint`
-        # through deltalake_storage_options so the Rust deltalake writer
-        # routes to Fabric's endpoint. None for standard ADLS Gen2.
-        deltalake_opts = build_deltalake_storage_options(bucket_url, dlt_creds)
+        # OneLake / Fabric-specific config: deltalake_storage_options for the
+        # Rust writer, and adlfs `credential` object via kwargs (adlfs uses
+        # the Blob API for list ops; needs a credential object, not a SAS).
+        deltalake_opts = build_deltalake_storage_options(bucket_url, azure)
+        adlfs_kwargs = build_adlfs_kwargs(azure, bucket_url)
         factory_kwargs: dict[str, Any] = {
             "bucket_url": bucket_url,
             "credentials": dlt_creds,
@@ -87,6 +89,8 @@ def _build_destination(target: TargetConfig) -> Any:
         }
         if deltalake_opts is not None:
             factory_kwargs["deltalake_storage_options"] = deltalake_opts
+        if adlfs_kwargs:
+            factory_kwargs["kwargs"] = adlfs_kwargs
         return dlt.destinations.filesystem(**factory_kwargs)
     raise ValueError(
         f"Unsupported target.destination: {name!r}. "

@@ -9,7 +9,10 @@ import dlt
 
 from das_cli.config import load_das_config, load_source_config
 from das_cli.contracts.loader import load_source_contracts
-from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
+from das_cli.dlt_glue.azure_credentials import (
+    build_adlfs_kwargs,
+    build_dlt_azure_credentials,
+)
 from das_cli.dlt_glue.landing_fs import count_landing_records, landing_fs
 from das_cli.dlt_glue.source_factory import build_extract_resources
 from das_cli.models.das_yaml import parse_azure_credentials
@@ -91,18 +94,25 @@ def run_extract(
         if azure
         else (cfg.landing.credentials or None)
     )
+    # OneLake / Fabric needs adlfs to use a credential *object* for the Blob
+    # API (used by glob/find/ls). Empty {} for standard ADLS Gen2.
+    adlfs_kwargs = build_adlfs_kwargs(azure, cfg.landing.bucket_url)
+
+    fs_factory_kwargs: dict[str, Any] = {
+        "bucket_url": bucket_url,
+        "credentials": dlt_creds,
+        # See ADR-0013: Hive-partition by extract date so the on-disk key
+        # `_extracted_on` matches the staging column name. {curr_date} is
+        # dlt's UTC date placeholder (YYYY-MM-DD) derived from the load
+        # package timestamp.
+        "layout": "{table_name}/_extracted_on={curr_date}/{load_id}.{file_id}.{ext}",
+    }
+    if adlfs_kwargs:
+        fs_factory_kwargs["kwargs"] = adlfs_kwargs
 
     pipeline = dlt.pipeline(  # type: ignore[call-overload]
         pipeline_name=f"das_extract__{source_name}",
-        destination=dlt.destinations.filesystem(
-            bucket_url=bucket_url,
-            credentials=dlt_creds,
-            # See ADR-0013: Hive-partition by extract date so the on-disk key
-            # `_extracted_on` matches the staging column name. {curr_date} is
-            # dlt's UTC date placeholder (YYYY-MM-DD) derived from the load
-            # package timestamp.
-            layout="{table_name}/_extracted_on={curr_date}/{load_id}.{file_id}.{ext}",
-        ),
+        destination=dlt.destinations.filesystem(**fs_factory_kwargs),
         dataset_name=source_name,
         pipelines_dir=".dlt/pipelines",
         progress=dlt_progress,

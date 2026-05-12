@@ -166,19 +166,34 @@ takes `bucket_url` as a required kwarg for exactly this reason.
 - ADR-0017's "Cloud-backed Delta is out of scope" consequence is
   partially superseded by this ADR for the Azure case. S3 and GCS stay
   out of scope under ADR-0017.
-- **OneLake from outside Fabric runtime is partially supported.** The
-  full credentials plumbing is in place: bearer-token acquisition via
-  `azure.identity` for the adlfs (Python) side, `use_fabric_endpoint`
-  via `deltalake_storage_options` for the deltalake-Rust (load) side,
-  and `azure_account_host` routing for typed dlt credentials. Despite
-  this, the end-to-end AdventureWorks→OneLake extract run fails inside
-  adlfs with `HttpResponseError: (IncorrectEndpointError) Operation not
-  supported on the specified endpoint`. The diagnostic signal is
-  consistent with adlfs internally issuing a blob-API-shaped operation
-  against the DFS-only `onelake.dfs.fabric.microsoft.com` host. The
-  same code path works from inside a Fabric notebook runtime — the
-  runtime intercepts DNS/networking for OneLake hosts and resolves
-  them to internal endpoints that support the operations adlfs issues.
-  This is treated as an upstream investigation (adlfs and/or the
-  Azure SDK), not a das-cli-layer fix. Standard ADLS Gen2 endpoints
-  (`<account>.dfs.core.windows.net`) are unaffected.
+- **OneLake from outside Fabric runtime: write paths work, read-back via
+  DuckDB-Delta extension does not.** Through a combination of three
+  workarounds, das-cli writes correctly to OneLake from any environment:
+  (a) rewrite `*.dfs.fabric.microsoft.com` → `*.blob.fabric.microsoft.com`
+  for adlfs's `account_host` (adlfs uses the Blob API for list ops; the
+  DFS endpoint rejects them — [fsspec/adlfs#486][adlfs486]); (b) supply
+  an Azure SDK credential *object* (not a SAS string) via dlt's `kwargs=`
+  passthrough to `dlt.destinations.filesystem(...)`, because adlfs's
+  `sas_token` field is strictly a URL query-string SAS and a JWT bearer
+  doesn't fit; (c) pass `use_fabric_endpoint: "true"` + a separately-acquired
+  bearer token via `deltalake_storage_options` so the Rust deltalake
+  writer hits the correct endpoint.
+
+  Verified end-to-end on OneLake from outside Fabric: extract → JSONL
+  into `/Files/`, load → Delta into `/Tables/`. The remaining gap is the
+  **read-back** path: `pipeline.sql_client()` opens an in-memory DuckDB
+  with the Delta extension and issues `delta_scan(...)` directly against
+  OneLake. DuckDB's Azure auth is a separate credential surface from
+  both adlfs and `object_store` — it requires either a `CREATE SECRET ... TYPE AZURE`
+  statement or environment variables under DuckDB's naming convention.
+  das-cli does not wire either today, so `pipeline.sql_client()` against
+  OneLake-backed Delta fails with `401 Unauthorized` from DuckDB's
+  underlying HTTP fetch. This affects: the e2e read-back assertions, and
+  `change_detection.load_latest_hash` on second-cycle loads (first load
+  works because the prior-state read short-circuits via
+  `DatabaseUndefinedRelation`). Tracked as a follow-up.
+
+  Standard ADLS Gen2 endpoints (`<account>.dfs.core.windows.net`) take
+  the simpler typed-credentials path and are unaffected.
+
+  [adlfs486]: https://github.com/fsspec/adlfs/issues/486

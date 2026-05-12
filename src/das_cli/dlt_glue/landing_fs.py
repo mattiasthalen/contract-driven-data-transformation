@@ -34,7 +34,7 @@ def landing_fs(landing: LandingConfig) -> tuple[AbstractFileSystem, str]:
     url = landing.bucket_url
     if is_azure_url(url):
         azure = parse_azure_credentials(landing.credentials, url)
-        opts = _adlfs_storage_options(azure)
+        opts = _adlfs_storage_options(azure, bucket_url=url)
         fs, root = fsspec.core.url_to_fs(url, **opts)
         return fs, root
     fs = fsspec.filesystem("file")
