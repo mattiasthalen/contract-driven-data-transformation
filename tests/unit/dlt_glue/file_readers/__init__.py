@@ -23,3 +23,19 @@ def make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def make_qvd_bytes(columns: list[str], rows: list[list[object]]) -> bytes:
+    """Build an in-memory QVD file with the given columns + rows.
+
+    Each row is a flat list of native Python values (`int`, `str`, etc.).
+    Returns the QVD bytes for use in BytesIO fixtures.
+    """
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    t = QvdTable.from_dict({"columns": columns, "data": rows})
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    return buf.getvalue()
