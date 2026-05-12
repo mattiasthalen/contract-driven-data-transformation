@@ -87,7 +87,7 @@ def test_load_latest_hash_returns_empty_on_undefined_relation(
     from dlt.destinations.exceptions import DatabaseUndefinedRelation
 
     fake_client = MagicMock()
-    fake_client.execute_sql.side_effect = DatabaseUndefinedRelation("nope")
+    fake_client.execute_sql.side_effect = DatabaseUndefinedRelation(Exception("nope"))
 
     import contextlib
 
