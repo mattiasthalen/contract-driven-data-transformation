@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import dlt
 import pytest
@@ -101,7 +102,7 @@ def _azure_reader_pipeline(workspace: Path, target_url: str, dataset: str) -> dl
     creds = build_dlt_azure_credentials(azure, bucket_url=target_url) if azure else None
     adlfs_kwargs = build_adlfs_kwargs(azure, target_url)
 
-    fs_kwargs: dict = {
+    fs_kwargs: dict[str, Any] = {
         "bucket_url": target_url,
         "credentials": creds,
         "enable_dataset_name_normalization": False,
@@ -130,7 +131,7 @@ def _teardown_run(
     from das_cli.dlt_glue.azure_credentials import _adlfs_storage_options
     from das_cli.models.das_yaml import parse_azure_credentials
 
-    creds_dict: dict = (
+    creds_dict: dict[str, str] = (
         {
             "auth": "service_principal",
             "tenant_id": os.environ["AZURE_TENANT_ID"],

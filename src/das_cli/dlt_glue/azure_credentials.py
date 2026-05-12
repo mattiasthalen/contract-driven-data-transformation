@@ -9,7 +9,7 @@ instances and the adlfs kwargs.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 from dlt.common.configuration.specs import (
@@ -93,7 +93,7 @@ def _acquire_storage_bearer_token(
         )
     else:
         credential = DefaultAzureCredential()
-    return credential.get_token(_STORAGE_SCOPE).token
+    return cast(str, credential.get_token(_STORAGE_SCOPE).token)
 
 
 def is_fabric_url(url: str) -> bool:

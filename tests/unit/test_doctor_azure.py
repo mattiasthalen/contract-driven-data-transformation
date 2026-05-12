@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -10,7 +11,10 @@ from das_cli.doctor import run_doctor
 
 
 def _write_workspace(
-    tmp_path: Path, landing_url: str, target_creds: dict, landing_creds: dict
+    tmp_path: Path,
+    landing_url: str,
+    target_creds: dict[str, Any],
+    landing_creds: dict[str, Any],
 ) -> Path:
     import yaml
 

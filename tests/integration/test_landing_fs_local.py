@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 from pathlib import Path
+from typing import Any
 
 from das_cli.dlt_glue.landing_fs import (
     count_landing_records,
@@ -16,7 +17,9 @@ from das_cli.dlt_glue.landing_fs import (
 from das_cli.models.das_yaml import LandingConfig
 
 
-def _seed_partition(root: Path, source: str, resource: str, date: str, rows: list[dict]) -> None:
+def _seed_partition(
+    root: Path, source: str, resource: str, date: str, rows: list[dict[str, Any]]
+) -> None:
     rdir = root / source / resource / f"_extracted_on={date}"
     rdir.mkdir(parents=True)
     with gzip.open(rdir / "1.0.jsonl.gz", "wt", encoding="utf-8") as fh:
