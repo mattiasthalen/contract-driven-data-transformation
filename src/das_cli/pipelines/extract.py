@@ -87,7 +87,9 @@ def run_extract(
 
     azure = parse_azure_credentials(cfg.landing.credentials, cfg.landing.bucket_url)
     dlt_creds: object = (
-        build_dlt_azure_credentials(azure) if azure else (cfg.landing.credentials or None)
+        build_dlt_azure_credentials(azure, bucket_url=cfg.landing.bucket_url)
+        if azure
+        else (cfg.landing.credentials or None)
     )
 
     pipeline = dlt.pipeline(  # type: ignore[call-overload]

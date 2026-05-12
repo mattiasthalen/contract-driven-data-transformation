@@ -88,7 +88,7 @@ def _azure_reader_pipeline(workspace: Path, target_url: str) -> dlt.Pipeline:
 
     cfg = load_das_config(workspace / "das.yaml")
     azure = parse_azure_credentials(cfg.target.credentials, target_url)
-    creds = build_dlt_azure_credentials(azure) if azure else None
+    creds = build_dlt_azure_credentials(azure, bucket_url=target_url) if azure else None
 
     return dlt.pipeline(
         pipeline_name="das_load",

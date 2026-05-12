@@ -100,11 +100,14 @@ def test_build_dlt_creds_service_principal_returns_typed_class() -> None:
         client_id="cid",
         client_secret="secret",
     )
-    out = build_dlt_azure_credentials(auth)
+    out = build_dlt_azure_credentials(
+        auth, bucket_url="abfss://lake@acct.dfs.core.windows.net/warehouse"
+    )
     assert isinstance(out, AzureServicePrincipalCredentialsWithoutDefaults)
     assert out.azure_tenant_id == "tid"
     assert out.azure_client_id == "cid"
     assert out.azure_client_secret == "secret"
+    assert out.azure_storage_account_name == "acct"
 
 
 def test_build_dlt_creds_default_returns_dlt_azure_credentials() -> None:
@@ -113,8 +116,11 @@ def test_build_dlt_creds_default_returns_dlt_azure_credentials() -> None:
     from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
 
     auth = AzureDefaultAuth(auth="default")
-    out = build_dlt_azure_credentials(auth)
+    out = build_dlt_azure_credentials(
+        auth, bucket_url="abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Files"
+    )
     assert isinstance(out, DltAzureCredentials)
+    assert out.azure_storage_account_name == "onelake"
 
 
 def test_adlfs_storage_options_service_principal() -> None:

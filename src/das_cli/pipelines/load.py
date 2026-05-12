@@ -72,7 +72,7 @@ def _build_destination(target: TargetConfig) -> Any:
         # See ADR-0020: typed Azure credentials when bucket_url is abfs[s]:// / az://.
         bucket_url = creds.get("bucket_url", "./das_delta")
         azure = parse_azure_credentials(creds, bucket_url)
-        dlt_creds = build_dlt_azure_credentials(azure) if azure else None
+        dlt_creds = build_dlt_azure_credentials(azure, bucket_url=bucket_url) if azure else None
         return dlt.destinations.filesystem(
             bucket_url=bucket_url,
             credentials=dlt_creds,

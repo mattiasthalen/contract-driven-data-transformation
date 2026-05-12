@@ -89,7 +89,8 @@ This is the first time landing reads stop using `pathlib`; the contract
 surface generalises to any fsspec-supported scheme, but only `file://`
 and Azure are verified.
 
-**Decision D: das-cli does not own `storage_options` plumbing.** dlt's
+**Decision D: das-cli does not own `storage_options` plumbing, but does
+set `azure_storage_account_name` on the typed credentials object.** dlt's
 typed Azure credentials (`AzureServicePrincipalCredentialsWithoutDefaults`
 and `AzureCredentials`) produce the right `object_store` storage_options
 for the Rust deltalake writer automatically — including the
@@ -98,6 +99,16 @@ issue #2055. das-cli builds the credentials object from das-cli's
 `AzureCredentials` model and passes it as `credentials=` to
 `dlt.destinations.filesystem(...)`. The per-resource `table_format="delta"`
 plumbing from ADR-0017 is unchanged.
+
+One sharp edge: dlt's `FilesystemDestinationClientConfiguration` requires
+`azure_storage_account_name` on the credentials object. A `None` value
+triggers full re-resolution of every credentials field via dlt's
+`DESTINATION__FILESYSTEM__CREDENTIALS__*` env-var naming convention —
+not what we want, since we already populated the SP fields explicitly.
+das-cli therefore derives `azure_storage_account_name` from the URL host
+(`onelake` for OneLake, `<account>` for ADLS Gen2 generic) and sets it
+on the credentials object. The function `build_dlt_azure_credentials`
+takes `bucket_url` as a required kwarg for exactly this reason.
 
 ## Alternatives considered
 
