@@ -88,6 +88,26 @@ das contract bootstrap accounts
 das ingest accounts
 ```
 
+For an Excel source (local `.xlsx` workbooks), point das at a directory
+of workbooks. `das contract bootstrap` enumerates each workbook's
+sheets and emits one contract per `(workbook, sheet)`. Each contract's
+`das.spec_ref.path` is the workbook filename; `sheet` selects which
+sheet to read. Use `inject: {col: sheet}` if you want the sheet name
+projected as a column (ADR-0023).
+
+```bash
+uv tool install das-cli --with openpyxl
+
+das source add q1-exports \
+  --type filesystem \
+  --url ./data/q1-exports/
+
+das contract bootstrap q1-exports
+# Edit contracts/q1-exports/*.odcs.yaml — set primary keys, refine types.
+
+das ingest q1-exports
+```
+
 After `das ingest`:
 
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
@@ -265,6 +285,7 @@ end-to-end test against a real instance.
 | Oracle (oracledb)   | SQLAlchemy reflection (ADR-0018); Oracle Free          |
 | SQL Server (pyodbc) | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
 | CSV (local)         | Filesystem source via dlt (ADR-0022); glob across files |
+| Excel (local .xlsx) | openpyxl read-only streaming (ADR-0022); one resource per sheet |
 
 ### Verified destinations (against OData / AdventureWorks)
 
