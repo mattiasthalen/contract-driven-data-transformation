@@ -65,7 +65,7 @@ python_version = "3.12"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pyodata.*", "testcontainers.*", "pyodbc"]
+module = ["pyodata.*", "testcontainers.*", "pyodbc", "fsspec", "fsspec.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
