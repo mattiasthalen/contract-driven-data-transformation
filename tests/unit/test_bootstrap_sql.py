@@ -273,3 +273,20 @@ def test_logical_for_oracle_number_with_scale_maps_to_decimal() -> None:
     logical, physical = _logical_for(col)
     assert logical == "number"
     assert physical == "decimal(12,2)"
+
+
+def test_logical_for_oracle_number_scale_zero_falls_through_to_integer() -> None:
+    """NUMBER(p, 0) is integer-like in Oracle (driver returns int with asdecimal=False).
+
+    The Numeric-with-scale guard added for the NUMBER(p, s>0) case must let
+    scale==0 fall through to the Integer branch so this stays integer.
+    """
+    from sqlalchemy import Column
+    from sqlalchemy.dialects.oracle import NUMBER
+
+    from das_cli.bootstrap.sql import _logical_for
+
+    col: Column[Any] = Column("order_id", NUMBER(10, 0))
+    logical, physical = _logical_for(col)
+    assert logical == "integer"
+    assert physical is None
