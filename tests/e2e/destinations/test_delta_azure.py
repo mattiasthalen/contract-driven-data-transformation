@@ -46,6 +46,7 @@ target:
 {auth_block}
 landing:
   bucket_url: "{landing_url}"
+  credentials:
 {auth_block}
 contracts:
   root: ./contracts
