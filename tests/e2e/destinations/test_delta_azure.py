@@ -85,24 +85,34 @@ def _default_auth_block() -> str:
 """
 
 
-def _azure_reader_pipeline(workspace: Path, target_url: str) -> dlt.Pipeline:
+def _azure_reader_pipeline(workspace: Path, target_url: str, dataset: str) -> dlt.Pipeline:
     """Reader pipeline for Delta tables on Azure. Shares the writer's
-    pipeline_name / pipelines_dir per ADR-0017 Decision C."""
+    pipeline_name / pipelines_dir per ADR-0017 Decision C.
+
+    dataset_name must be passed explicitly: with timestamp-suffixed dataset
+    names, dlt's filesystem sql_client does not auto-resolve which dataset
+    to scope to."""
     from das_cli.config import load_das_config
-    from das_cli.dlt_glue.azure_credentials import build_dlt_azure_credentials
+    from das_cli.dlt_glue.azure_credentials import build_adlfs_kwargs, build_dlt_azure_credentials
     from das_cli.models.das_yaml import parse_azure_credentials
 
     cfg = load_das_config(workspace / "das.yaml")
     azure = parse_azure_credentials(cfg.target.credentials, target_url)
     creds = build_dlt_azure_credentials(azure, bucket_url=target_url) if azure else None
+    adlfs_kwargs = build_adlfs_kwargs(azure, target_url)
+
+    fs_kwargs: dict = {
+        "bucket_url": target_url,
+        "credentials": creds,
+        "enable_dataset_name_normalization": False,
+    }
+    if adlfs_kwargs:
+        fs_kwargs["kwargs"] = adlfs_kwargs
 
     return dlt.pipeline(
         pipeline_name="das_load",
-        destination=dlt.destinations.filesystem(
-            bucket_url=target_url,
-            credentials=creds,
-            enable_dataset_name_normalization=False,
-        ),
+        dataset_name=dataset,
+        destination=dlt.destinations.filesystem(**fs_kwargs),
         pipelines_dir=str(workspace / ".dlt" / "pipelines"),
     )
 
@@ -202,7 +212,7 @@ def test_adventureworks_extract_load_azure(
         assert result.exit_code == 0, result.stdout + result.stderr
 
         # Read back via the reader pipeline.
-        reader = _azure_reader_pipeline(workspace, target_url)
+        reader = _azure_reader_pipeline(workspace, target_url, dataset)
         with reader.sql_client() as c:
             rows = c.execute_sql(f'SELECT COUNT(*) FROM "{dataset}".products')
             assert rows is not None
@@ -224,7 +234,7 @@ def test_adventureworks_extract_load_azure(
         # Second-cycle: change detection should produce zero new rows.
         result = cli_runner.invoke(app, ["load", source, "--resource", "products"])
         assert result.exit_code == 0, result.stdout + result.stderr
-        reader = _azure_reader_pipeline(workspace, target_url)
+        reader = _azure_reader_pipeline(workspace, target_url, dataset)
         with reader.sql_client() as c:
             rows = c.execute_sql(f'SELECT COUNT(*) FROM "{dataset}".products')
             assert (

@@ -106,6 +106,11 @@ def run_extract(
         # dlt's UTC date placeholder (YYYY-MM-DD) derived from the load
         # package timestamp.
         "layout": "{table_name}/_extracted_on={curr_date}/{load_id}.{file_id}.{ext}",
+        # ADR-0016: preserve dataset names literally. Without this, dlt
+        # collapses `source__name` (double underscore) to `source_name`
+        # (single), and the landing reader (which uses the source name
+        # verbatim) finds zero files. Matches `_build_destination` (load).
+        "enable_dataset_name_normalization": False,
     }
     if adlfs_kwargs:
         fs_factory_kwargs["kwargs"] = adlfs_kwargs
