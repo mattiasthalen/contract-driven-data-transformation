@@ -175,3 +175,36 @@ def test_filesystem_xml_resource_yields_blob_wrapped_rows(tmp_path: Path) -> Non
         {"_data": {"id": "1", "name": "Alice"}},
         {"_data": {"id": "2", "name": "Bob"}},
     ]
+
+
+def test_filesystem_qvd_resource_yields_blob_wrapped_rows(tmp_path: Path) -> None:
+    """Smoke: write a QVD in tmp_path, dispatch via format=qvd, assert blobs."""
+    import io as _io
+
+    from pyqvd import QvdTable
+
+    t = QvdTable.from_dict(
+        {"columns": ["id", "name"], "data": [[1, "Alice"], [2, "Bob"]]}
+    )
+    buf = _io.BytesIO()
+    t.to_stream(buf)
+    (tmp_path / "customers.qvd").write_bytes(buf.getvalue())
+
+    contracts = [
+        _make_fs_contract(
+            "customers",
+            spec_ref={
+                "kind": "filesystem",
+                "format": "qvd",
+                "path": "customers.qvd",
+            },
+        )
+    ]
+    resources = build_extract_resources(
+        _fs_scfg(endpoint=str(tmp_path)), contracts, source_name="files"
+    )
+    out = list(resources[0])
+    assert out == [
+        {"_data": {"id": 1, "name": "Alice"}},
+        {"_data": {"id": 2, "name": "Bob"}},
+    ]
