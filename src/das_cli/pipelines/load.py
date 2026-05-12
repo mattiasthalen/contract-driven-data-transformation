@@ -6,8 +6,6 @@ The warehouse is dlt-driven; supported destinations are dispatched in
 
 from __future__ import annotations
 
-import gzip
-import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,13 +17,14 @@ from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.loader import LoadedContract, discover_sources, load_source_contracts
 from das_cli.dlt_glue.dataset import resolve_dataset_name
+from das_cli.dlt_glue.landing_fs import iter_landing_records
 from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
     coerce_decimal,
     is_decimal_column,
     primary_keys_for,
 )
-from das_cli.models.das_yaml import TargetConfig
+from das_cli.models.das_yaml import LandingConfig, TargetConfig
 from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
     load_latest_hash,
@@ -110,53 +109,12 @@ def _resolve_path(record: dict[str, Any], path: str) -> Any:
     return cur
 
 
-def count_landing_rows(landing_dir: Path) -> int:
-    """Count newline-delimited records across all *.jsonl[.gz] files in landing_dir.
-
-    Skips blank lines. Returns 0 if the directory is missing or empty. No JSON
-    parsing — purely a line count.
-    """
-    if not landing_dir.exists():
-        return 0
-    total = 0
-    for f in landing_dir.rglob("*.jsonl*"):
-        if f.suffix == ".gz":
-            with gzip.open(f, "rt", encoding="utf-8") as fh:
-                for line in fh:
-                    if line.strip():
-                        total += 1
-        else:
-            with open(f, encoding="utf-8") as fh:
-                for line in fh:
-                    if line.strip():
-                        total += 1
-    return total
-
-
-def _iter_landing(landing_dir: Path) -> Iterator[dict[str, Any]]:
-    if not landing_dir.exists():
-        return
-    for f in sorted(landing_dir.rglob("*.jsonl*")):
-        if f.suffix == ".gz":
-            with gzip.open(f, "rt", encoding="utf-8") as fh:
-                yield from _iter_lines(fh)
-        else:
-            with open(f, encoding="utf-8") as fh:
-                yield from _iter_lines(fh)
-
-
-def _iter_lines(fh: Any) -> Iterator[dict[str, Any]]:
-    for line in fh:
-        line = line.strip()
-        if not line:
-            continue
-        yield json.loads(line)
-
-
 def _build_load_resource(
     contract: LoadedContract,
     *,
-    landing_dir: Path,
+    landing: LandingConfig,
+    source: str,
+    resource: str,
     hash_exclude: set[str],
     primary_key: list[str],
     pipeline: dlt.Pipeline,
@@ -204,7 +162,7 @@ def _build_load_resource(
             change_filter = ChangeDetectionFilter(primary_key=primary_key, latest_hash=latest)
 
         def _projected_iter() -> Iterator[dict[str, Any]]:
-            for line in _iter_landing(landing_dir):
+            for line in iter_landing_records(landing, source=source, resource=resource):
                 raw = line.get("_data", line)
                 # See ADR-0013: per-row extract stamp from line._dlt_load_id.
                 extract_load_id = line.get("_dlt_load_id")
@@ -294,12 +252,6 @@ def run_load(
         "data_type": cfg.defaults.schema_contract.data_type,
     }
 
-    bucket_url = cfg.landing.bucket_url
-    if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
-        landing_root = Path(bucket_url).expanduser()
-    else:
-        landing_root = Path(bucket_url)
-
     # See ADR-0017: per-destination table format. Currently only delta sets a value.
     table_format: str | None = "delta" if cfg.target.destination == "delta" else None
 
@@ -319,7 +271,9 @@ def run_load(
             )
             res = _build_load_resource(
                 c,
-                landing_dir=landing_root / src.name / c.resource_name,
+                landing=cfg.landing,
+                source=src.name,
+                resource=c.resource_name,
                 hash_exclude=hash_exclude,
                 primary_key=primary_keys_for(c.contract),
                 pipeline=pipeline,
