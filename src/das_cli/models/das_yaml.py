@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 ChangeDetection = Literal["row_hash", "none"]
 WriteDisposition = Literal["append", "merge", "replace"]
@@ -86,6 +86,8 @@ AzureCredentials = Annotated[
 ]
 
 
+_AZURE_CREDENTIALS_ADAPTER: TypeAdapter[AzureCredentials] = TypeAdapter(AzureCredentials)
+
 _AZURE_SCHEMES: tuple[str, ...] = ("az://", "abfs://", "abfss://")
 
 
@@ -104,6 +106,4 @@ def _parse_azure_credentials(
     if not is_azure_url(bucket_url):
         return None
     # Use a TypeAdapter so the discriminated union validates from a plain dict.
-    from pydantic import TypeAdapter
-
-    return TypeAdapter(AzureCredentials).validate_python(creds)
+    return _AZURE_CREDENTIALS_ADAPTER.validate_python(creds)
