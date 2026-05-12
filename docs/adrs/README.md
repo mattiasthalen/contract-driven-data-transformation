@@ -26,3 +26,4 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0017 | Delta destination via filesystem alias | Accepted |
 | 0018 | SQL source via SQLAlchemy reflection | Accepted |
 | 0019 | `--full` semantics: split between extract and load | Accepted |
+| 0020 | Azure landing and Delta destination via fsspec + typed dlt credentials | Draft |
