@@ -166,3 +166,19 @@ takes `bucket_url` as a required kwarg for exactly this reason.
 - ADR-0017's "Cloud-backed Delta is out of scope" consequence is
   partially superseded by this ADR for the Azure case. S3 and GCS stay
   out of scope under ADR-0017.
+- **OneLake from outside Fabric runtime is partially supported.** The
+  full credentials plumbing is in place: bearer-token acquisition via
+  `azure.identity` for the adlfs (Python) side, `use_fabric_endpoint`
+  via `deltalake_storage_options` for the deltalake-Rust (load) side,
+  and `azure_account_host` routing for typed dlt credentials. Despite
+  this, the end-to-end AdventureWorks→OneLake extract run fails inside
+  adlfs with `HttpResponseError: (IncorrectEndpointError) Operation not
+  supported on the specified endpoint`. The diagnostic signal is
+  consistent with adlfs internally issuing a blob-API-shaped operation
+  against the DFS-only `onelake.dfs.fabric.microsoft.com` host. The
+  same code path works from inside a Fabric notebook runtime — the
+  runtime intercepts DNS/networking for OneLake hosts and resolves
+  them to internal endpoints that support the operations adlfs issues.
+  This is treated as an upstream investigation (adlfs and/or the
+  Azure SDK), not a das-cli-layer fix. Standard ADLS Gen2 endpoints
+  (`<account>.dfs.core.windows.net`) are unaffected.
