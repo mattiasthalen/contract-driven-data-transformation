@@ -235,10 +235,14 @@ def _select_file_reader(format_name: str) -> Any:
         from das_cli.dlt_glue.file_readers import csv as csv_reader
 
         return csv_reader.read_rows
-    # excel, xml, qvd land in future format PRs under ADR-0022.
+    if format_name == "excel":
+        from das_cli.dlt_glue.file_readers import excel as excel_reader
+
+        return excel_reader.read_rows
+    # xml, qvd land in future format PRs under ADR-0022.
     raise ValueError(
-        f"No file reader for format '{format_name}'. Supported: csv. "
-        "(excel/xml/qvd are planned follow-ups.)"
+        f"No file reader for format '{format_name}'. Supported: csv, excel. "
+        "(xml/qvd are planned follow-ups.)"
     )
 
 

@@ -107,3 +107,40 @@ def test_filesystem_unknown_format_raises(tmp_path: Path) -> None:
     ]
     with pytest.raises(ValueError, match="No file reader for format"):
         build_extract_resources(_fs_scfg(endpoint=str(tmp_path)), contracts, source_name="files")
+
+
+def test_filesystem_excel_resource_yields_blob_wrapped_rows(tmp_path: Path) -> None:
+    """Smoke: drop an xlsx in tmp_path, dispatch via format=excel, assert blobs."""
+    import io
+
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    ws = wb.create_sheet("Customers")
+    ws.append(["id", "name"])
+    ws.append([1, "Alice"])
+    ws.append([2, "Bob"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    (tmp_path / "wb.xlsx").write_bytes(buf.getvalue())
+
+    contracts = [
+        _make_fs_contract(
+            "customers",
+            spec_ref={
+                "kind": "filesystem",
+                "format": "excel",
+                "path": "wb.xlsx",
+                "sheet": "Customers",
+            },
+        )
+    ]
+    resources = build_extract_resources(
+        _fs_scfg(endpoint=str(tmp_path)), contracts, source_name="files"
+    )
+    out = list(resources[0])
+    assert out == [
+        {"_data": {"id": 1, "name": "Alice"}},
+        {"_data": {"id": 2, "name": "Bob"}},
+    ]
