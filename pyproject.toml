@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 excel = ["openpyxl>=3.1"]
+xml = ["lxml>=5.2"]
 
 [project.scripts]
 das = "das_cli.cli:app"
@@ -46,6 +47,8 @@ dev = [
     "pyodbc>=5.0",
     "python-dotenv>=1.0",
     "openpyxl>=3.1",
+    "lxml>=5.2",
+    "lxml-stubs>=0.5",
 ]
 
 [tool.pytest.ini_options]
