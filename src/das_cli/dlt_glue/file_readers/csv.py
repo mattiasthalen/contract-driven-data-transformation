@@ -36,9 +36,18 @@ def read_rows(file_item: Any, spec_ref: FilesystemSpecRef) -> Iterator[dict[str,
 
 
 def _build_inject_context(file_item: Any) -> dict[str, Any]:
-    file_name = getattr(file_item, "file_name", None) or ""
-    file_url = getattr(file_item, "file_url", None) or ""
-    mtime = getattr(file_item, "modification_date", None)
+    # dlt's FileItemDict is a dict subclass; data is stored as dict keys, not
+    # attributes. Use .get() so stand-in objects with real attributes (tests)
+    # also work via the fallback getattr path.
+    file_name = (
+        file_item.get("file_name") if hasattr(file_item, "get") else None
+    ) or getattr(file_item, "file_name", None) or ""
+    file_url = (
+        file_item.get("file_url") if hasattr(file_item, "get") else None
+    ) or getattr(file_item, "file_url", None) or ""
+    mtime = (
+        file_item.get("modification_date") if hasattr(file_item, "get") else None
+    ) or getattr(file_item, "modification_date", None)
 
     return {
         "basename": Path(file_name).name if file_name else "",

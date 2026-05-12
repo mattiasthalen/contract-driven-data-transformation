@@ -275,6 +275,10 @@ def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) 
         spec = f"spec:\n  kind: odata\n  metadata_url: {url.rstrip('/')}/$metadata\n"
     elif source_type in {"openapi", "rest"}:
         spec = f"spec:\n  kind: openapi\n  swagger_url: {url.rstrip('/')}/swagger.json\n"
+    elif source_type == "filesystem":
+        # See ADR-0022: filesystem sources discover files from `endpoint`; no
+        # remote spec URL is needed, but spec.kind must match for bootstrap dispatch.
+        spec = "spec:\n  kind: filesystem\n"
     else:
         spec = "spec:\n  kind: none\n"
 
