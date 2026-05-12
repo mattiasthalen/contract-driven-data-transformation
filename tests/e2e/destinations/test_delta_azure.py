@@ -211,8 +211,8 @@ def test_adventureworks_extract_load_azure(
         reader = _azure_reader_pipeline(workspace, target_url)
         with reader.sql_client() as c:
             rows = c.execute_sql('SELECT COUNT(*) FROM "das__adventureworks".products')
-            assert rows is not None and rows[0][0] == count, (
-                "change detection should append zero rows"
-            )
+            assert (
+                rows is not None and rows[0][0] == count
+            ), "change detection should append zero rows"
     finally:
         _teardown_run(landing_url, target_url, azure_auth_block)

@@ -66,6 +66,7 @@ class DasConfig(BaseModel):
 
 class AzureServicePrincipalAuth(BaseModel):
     """Explicit Azure AD service-principal credentials. See ADR-0020 Decision B."""
+
     model_config = ConfigDict(extra="forbid")
     auth: Literal["service_principal"]
     tenant_id: str
@@ -76,6 +77,7 @@ class AzureServicePrincipalAuth(BaseModel):
 class AzureDefaultAuth(BaseModel):
     """DefaultAzureCredential chain (env vars / managed identity / az CLI / dev tools).
     See ADR-0020 Decision B."""
+
     model_config = ConfigDict(extra="forbid")
     auth: Literal["default"]
 

@@ -73,9 +73,7 @@ def iter_landing_records(
                     yield json.loads(line)
 
 
-def count_landing_records(
-    landing: LandingConfig, *, source: str, resource: str
-) -> int:
+def count_landing_records(landing: LandingConfig, *, source: str, resource: str) -> int:
     """Count newline-delimited records (skipping blanks) for one resource."""
     fs, root = landing_fs(landing)
     pattern = _resource_glob(root, source, resource)

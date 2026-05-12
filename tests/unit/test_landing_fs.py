@@ -71,9 +71,7 @@ def test_count_skips_blank_lines(tmp_path: Path) -> None:
 
 
 def test_count_zero_for_missing_resource(tmp_path: Path) -> None:
-    assert (
-        count_landing_records(_local_landing(tmp_path), source="src1", resource="nope") == 0
-    )
+    assert count_landing_records(_local_landing(tmp_path), source="src1", resource="nope") == 0
 
 
 def test_count_zero_for_empty_resource(tmp_path: Path) -> None:

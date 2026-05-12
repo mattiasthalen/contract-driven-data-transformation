@@ -58,13 +58,13 @@ def _check_azure_credentials(
     assert azure is not None
     if isinstance(azure, AzureDefaultAuth) and not _has_azure_default_credential_hint():
         return [
-                DoctorIssue(
-                    component,
-                    "auth: default chosen but no AZURE_* env vars detected and "
-                    "`az` not on PATH; this only works on Azure VMs with "
-                    "managed identity",
-                )
-            ]
+            DoctorIssue(
+                component,
+                "auth: default chosen but no AZURE_* env vars detected and "
+                "`az` not on PATH; this only works on Azure VMs with "
+                "managed identity",
+            )
+        ]
     return []
 
 
