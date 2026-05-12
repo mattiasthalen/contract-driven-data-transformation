@@ -9,13 +9,13 @@ import dlt
 
 from das_cli.config import load_das_config, load_source_config
 from das_cli.contracts.loader import load_source_contracts
-from das_cli.dlt_glue.landing_fs import count_landing_records
+from das_cli.dlt_glue.landing_fs import count_landing_records, landing_fs
 from das_cli.dlt_glue.source_factory import build_extract_resources
 from das_cli.progress import ProgressHandle
 
 
 def reset_extract_state(source_name: str, config_path: Path | str) -> None:
-    """Reset dlt incremental cursor state for one source. See ADR-0019.
+    """Reset dlt incremental cursor state for one source. See ADR-0019, ADR-0020.
 
     Wipes both:
       * local `.dlt/pipelines/das_extract__<source>/` (pipeline state dir)
@@ -23,11 +23,8 @@ def reset_extract_state(source_name: str, config_path: Path | str) -> None:
         `_dlt_loads/`, `_dlt_version/` (destination-side state files)
 
     Landing table-data directories are left untouched — P1 remains
-    append-only (see ADR-0002).
-
-    Raises `NotImplementedError` if `landing.bucket_url` is a remote URL
-    (`s3://`, `gs://`, `az://`); local landing is the only supported shape
-    in v0.1.
+    append-only (see ADR-0002). Works against both local paths and Azure
+    landing (az:// / abfs:// / abfss://) via fsspec.
     """
     import shutil
 
@@ -36,15 +33,12 @@ def reset_extract_state(source_name: str, config_path: Path | str) -> None:
         shutil.rmtree(local_state)
 
     cfg = load_das_config(config_path)
-    bucket_url = cfg.landing.bucket_url
-    if bucket_url.startswith(("s3://", "gs://", "az://")):
-        raise NotImplementedError("--full reset on remote landing (s3/gs/az) not supported in v0.1")
-    landing_root = Path(bucket_url).expanduser()
-    source_landing = landing_root / source_name
+    fs, root = landing_fs(cfg.landing)
+    source_landing = f"{root.rstrip('/')}/{source_name}"
     for sub in ("_dlt_pipeline_state", "_dlt_loads", "_dlt_version"):
-        p = source_landing / sub
-        if p.exists():
-            shutil.rmtree(p)
+        target = f"{source_landing}/{sub}"
+        if fs.exists(target):
+            fs.rm(target, recursive=True)
 
 
 def run_extract(

@@ -462,7 +462,7 @@ def contract_bootstrap(
 
         cfg = load_das_config(ctx.obj["config_path"] if ctx.obj else Path("das.yaml"))
         bucket_url = cfg.landing.bucket_url
-        if not bucket_url.startswith(("s3://", "gs://", "az://", "file://")):
+        if not bucket_url.startswith(("s3://", "gs://", "az://", "abfs://", "abfss://", "file://")):
             landing_root = Path(bucket_url).expanduser()
         else:
             landing_root = Path(bucket_url)
