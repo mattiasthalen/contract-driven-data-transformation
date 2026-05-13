@@ -60,3 +60,47 @@ def test_pluralize_camel_case_input() -> None:
     assert pluralize("SalesOrder") == "sales_orders"
     # WorkflowStatus → workflow_status → ends in "s" → treated as already plural
     assert pluralize("WorkflowStatus") == "workflow_status"
+
+
+# --- pluralize_preserving_case ---
+
+from das_cli.bootstrap.naming import pluralize_preserving_case
+
+
+def test_pluralize_preserving_case_plus_s() -> None:
+    assert pluralize_preserving_case("Product") == "Products"
+    assert pluralize_preserving_case("Order") == "Orders"
+    assert pluralize_preserving_case("Customer") == "Customers"
+
+
+def test_pluralize_preserving_case_plus_es_on_consonant_plus_s() -> None:
+    # Singular EntityType names that end in -s require +es. OData conventionally
+    # uses singular names, so we do NOT pass these through as already-plural.
+    assert pluralize_preserving_case("Address") == "Addresses"
+    assert pluralize_preserving_case("EmailAddress") == "EmailAddresses"
+    assert pluralize_preserving_case("Status") == "Statuses"
+    assert pluralize_preserving_case("Class") == "Classes"
+
+
+def test_pluralize_preserving_case_plus_es_on_x_z_ch_sh() -> None:
+    assert pluralize_preserving_case("Box") == "Boxes"
+    assert pluralize_preserving_case("Quartz") == "Quartzes"
+    assert pluralize_preserving_case("Match") == "Matches"
+    assert pluralize_preserving_case("Dish") == "Dishes"
+
+
+def test_pluralize_preserving_case_y_to_ies_after_consonant() -> None:
+    assert pluralize_preserving_case("Currency") == "Currencies"
+    assert pluralize_preserving_case("BusinessEntity") == "BusinessEntities"
+    assert pluralize_preserving_case("SalesTerritory") == "SalesTerritories"
+    assert pluralize_preserving_case("TransactionHistory") == "TransactionHistories"
+
+
+def test_pluralize_preserving_case_y_after_vowel_keeps_y_plus_s() -> None:
+    assert pluralize_preserving_case("Day") == "Days"
+    assert pluralize_preserving_case("Key") == "Keys"
+    assert pluralize_preserving_case("Boy") == "Boys"
+
+
+def test_pluralize_preserving_case_empty() -> None:
+    assert pluralize_preserving_case("") == ""
