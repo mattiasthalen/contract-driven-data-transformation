@@ -168,7 +168,7 @@ def test_entity_type_without_entity_set_is_dropped() -> None:
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
     resource_names = sorted(c.resource_name for c in contracts)
     assert resource_names == ["products"]
-    prod = contracts[0]
+    prod = next(c for c in contracts if c.resource_name == "products")
     prod_spec = next(p for p in prod.contract.custom_properties if p.property == "das.spec_ref")
     assert prod_spec.value == {"kind": "odata", "type": "Product", "entity_set": "Products"}
 
@@ -222,3 +222,24 @@ def test_malformed_metadata_entity_set_without_matching_entity_type() -> None:
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
     resource_names = sorted(c.resource_name for c in contracts)
     assert resource_names == ["products"]
+
+
+def test_empty_entity_container_emits_no_contracts() -> None:
+    """A `<EntityContainer>` with no `<EntitySet>` children declares zero
+    queryable resources. The container is authoritative — emit zero contracts
+    rather than falling back to the EntityType walk. See ADR-0025."""
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
+      <EntityType Name="Product">
+        <Key><PropertyRef Name="ProductId" /></Key>
+        <Property Name="ProductId" Type="Edm.Int32" Nullable="false" />
+      </EntityType>
+      <EntityContainer Name="Default" />
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
+"""
+    contracts = bootstrap_odata_contracts(xml, source_name="aw")
+    assert contracts == []
