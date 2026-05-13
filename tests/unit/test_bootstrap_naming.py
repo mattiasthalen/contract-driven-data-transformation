@@ -1,4 +1,4 @@
-from das_cli.bootstrap.naming import pluralize, snake_case
+from das_cli.bootstrap.naming import pluralize, pluralize_preserving_case, snake_case
 
 
 def test_camel_case() -> None:
@@ -63,8 +63,6 @@ def test_pluralize_camel_case_input() -> None:
 
 
 # --- pluralize_preserving_case ---
-
-from das_cli.bootstrap.naming import pluralize_preserving_case
 
 
 def test_pluralize_preserving_case_plus_s() -> None:
