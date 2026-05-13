@@ -151,8 +151,9 @@ def test_adventureworks_bootstrap_count_matches_entity_container(
     $metadata and counts <EntitySet> elements inside <EntityContainer>.
     Asserts the on-disk contract count equals the EntitySet count.
     """
-    import requests
     from xml.etree import ElementTree
+
+    import requests
 
     cli_runner.invoke(app, ["init"])
     cli_runner.invoke(
