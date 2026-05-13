@@ -138,3 +138,57 @@ def test_adventureworks_irregular_plural_addresses(workspace: Path, cli_runner: 
     finally:
         db.close()
     assert 1 <= count <= 5, f"row count {count} outside (0, --limit=5]"
+
+
+def test_adventureworks_bootstrap_count_matches_entity_container(
+    workspace: Path, cli_runner: CliRunner
+) -> None:
+    """Regression: issue #63 — bootstrap emitted 66 contracts against an
+    EntityContainer that declares 59 EntitySets, and the 7 extras 404 at
+    extract time.
+
+    Bootstraps the full source (no --only), then independently fetches
+    $metadata and counts <EntitySet> elements inside <EntityContainer>.
+    Asserts the on-disk contract count equals the EntitySet count.
+    """
+    from xml.etree import ElementTree
+
+    import requests
+
+    cli_runner.invoke(app, ["init"])
+    cli_runner.invoke(
+        app,
+        [
+            "source",
+            "add",
+            "adventureworks",
+            "--type",
+            "odata",
+            "--url",
+            "https://demodata.grapecity.com/adventureworks/odata/v1",
+        ],
+    )
+
+    bootstrap = cli_runner.invoke(
+        app,
+        ["contract", "bootstrap", "adventureworks"],
+    )
+    assert bootstrap.exit_code == 0, bootstrap.stdout + bootstrap.stderr
+
+    metadata_url = "https://demodata.grapecity.com/adventureworks/odata/v1/$metadata"
+    resp = requests.get(metadata_url, timeout=30)
+    resp.raise_for_status()
+    root = ElementTree.fromstring(resp.text)
+    ns = {"edm": "http://docs.oasis-open.org/odata/ns/edm"}
+    expected_count = sum(
+        len(container.findall("edm:EntitySet", ns))
+        for container in root.iter("{http://docs.oasis-open.org/odata/ns/edm}EntityContainer")
+    )
+    assert expected_count > 0, "AdventureWorks $metadata returned no EntitySets"
+
+    contracts_dir = workspace / "contracts" / "adventureworks"
+    actual_count = len(list(contracts_dir.glob("*.odcs.yaml")))
+    assert actual_count == expected_count, (
+        f"bootstrap wrote {actual_count} contracts but AdventureWorks "
+        f"<EntityContainer> declares {expected_count} EntitySets"
+    )

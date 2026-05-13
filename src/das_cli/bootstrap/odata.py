@@ -87,7 +87,7 @@ def _build_contract(
     entity: ElementTree.Element,
     source_name: str,
     *,
-    entity_set_by_type: dict[str, str],
+    entity_set: str | None,
 ) -> LoadedContract:
     type_name = entity.get("Name", "")
     key_names: set[str] = set()
@@ -119,9 +119,7 @@ def _build_contract(
                 properties=properties,
             )
         ],
-        customProperties=_build_custom_properties(
-            type_name, properties, entity_set=entity_set_by_type.get(type_name)
-        ),
+        customProperties=_build_custom_properties(type_name, properties, entity_set=entity_set),
     )
 
     return LoadedContract(
@@ -134,9 +132,9 @@ def _build_contract(
 def _build_custom_properties(
     type_name: str, properties: list[OdcsProperty], *, entity_set: str | None
 ) -> list[CustomProperty]:
-    # See ADR-0024: persist the authoritative EntitySet name on das.spec_ref when
-    # $metadata declares one. synthesize_odata_endpoint() prefers this over its
-    # case-preserving pluralization heuristic.
+    # See ADR-0024 for the entity_set persistence rule, and ADR-0025 for the
+    # EntityContainer-driven emission rule that ensures entity_set is populated
+    # whenever a container is present.
     spec_ref_value: dict[str, str] = {"kind": "odata", "type": type_name}
     if entity_set:
         spec_ref_value["entity_set"] = entity_set
@@ -155,6 +153,10 @@ def _build_entity_set_map(root: ElementTree.Element) -> dict[str, str]:
     Strips the namespace prefix from the EntitySet's `EntityType` attribute
     (`AdventureWorks.Address` → `Address`). Returns an empty dict if `$metadata`
     has no EntityContainer.
+
+    If two EntitySets reference the same bare EntityType name (a pre-existing
+    limitation of this map shape), the last one wins. Not encountered in any
+    OData service the project has bootstrapped against to date.
     """
     out: dict[str, str] = {}
     for container in root.iter(f"{{{_NS['edm']}}}EntityContainer"):
@@ -169,12 +171,35 @@ def _build_entity_set_map(root: ElementTree.Element) -> dict[str, str]:
 
 
 def bootstrap_odata_contracts(metadata_xml: str, *, source_name: str) -> list[LoadedContract]:
-    """Parse $metadata XML and return one LoadedContract per EntityType."""
+    """Parse $metadata XML and return one LoadedContract per queryable resource.
+
+    When `<EntityContainer>` is present it is authoritative: one contract per
+    declared `<EntitySet>`, with the backing `<EntityType>` element looked up
+    for schema. EntityTypes referenced only via NavigationProperty / Collection
+    are dropped. A container with zero `<EntitySet>` children emits zero
+    contracts — the container's emptiness is a declaration, not a fall-through
+    trigger. See ADR-0025.
+
+    When `<EntityContainer>` is absent (OData v1/v2 or stripped metadata),
+    fall back to the legacy per-EntityType walk; `entity_set` is omitted from
+    `das.spec_ref` and `synthesize_odata_endpoint()` uses its
+    case-preserving pluralization heuristic (ADR-0024).
+    """
     root = ElementTree.fromstring(metadata_xml)
+    containers = list(root.iter(f"{{{_NS['edm']}}}EntityContainer"))
     entity_set_by_type = _build_entity_set_map(root)
+    type_elements = {e.get("Name"): e for e in root.iter(f"{{{_NS['edm']}}}EntityType")}
+
     out: list[LoadedContract] = []
-    for entity in root.iter(f"{{{_NS['edm']}}}EntityType"):
-        out.append(
-            _build_contract(entity, source_name=source_name, entity_set_by_type=entity_set_by_type)
-        )
+    if containers:
+        for type_name, set_name in entity_set_by_type.items():
+            elem = type_elements.get(type_name)
+            if elem is None:
+                # Malformed metadata: EntitySet references a type with no
+                # matching <EntityType> element. Skip silently.
+                continue
+            out.append(_build_contract(elem, source_name=source_name, entity_set=set_name))
+    else:
+        for elem in type_elements.values():
+            out.append(_build_contract(elem, source_name=source_name, entity_set=None))
     return out
