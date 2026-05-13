@@ -112,7 +112,7 @@ Known limitation: a pathological singular EntityType like `News` (English uncoun
 | `News` (uncountable) | `/Newss` ❌ | `/News` (from `entity_set`) | `/Newses` ❌ — heuristic over-pluralizes, requires re-bootstrap or explicit `das.endpoint` |
 | Explicit `das.endpoint` on contract | uses `das.endpoint` | uses `das.endpoint` | uses `das.endpoint` (ADR-0014 priority unchanged) |
 
-The legacy-contract column matters: users who installed das-cli on a prior version and have AdventureWorks contracts in git will not have `entity_set` in `das.spec_ref` until they re-run `das contract bootstrap adventure_works`. The heuristic gives them a free win for all seven AdventureWorks irregulars; truly irregular plurals (Person/People, Mouse/Mice) and English uncountables (News) still need re-bootstrap or an explicit `das.endpoint` override per ADR-0014.
+The legacy-contract column matters: users who installed das-cli on a prior version and have AdventureWorks contracts in git will not have `entity_set` in `das.spec_ref` until they re-run `das contract bootstrap adventure_works --force` (the `--force` flag is required to overwrite existing contract files). The heuristic gives them a free win for all seven AdventureWorks irregulars; truly irregular plurals (Person/People, Mouse/Mice) and English uncountables (News) still need re-bootstrap or an explicit `das.endpoint` override per ADR-0014.
 
 ## Why not the alternatives
 

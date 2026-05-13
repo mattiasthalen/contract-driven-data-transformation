@@ -51,7 +51,7 @@ Explicit `das.endpoint` on the contract continues to win over synthesis
   names from `$metadata`. Legacy contracts gain a meaningful heuristic
   improvement for free.
 - **Negative:** Legacy contracts with truly irregular plurals (Person/People)
-  still fail until re-bootstrap or explicit `das.endpoint`. Documented as the
-  migration path; no automatic upgrade.
+  still fail until re-bootstrap (`das contract bootstrap <source> --force`) or
+  explicit `das.endpoint`. Documented as the migration path; no automatic upgrade.
 - **Neutral:** `das.spec_ref.entity_set` is additive; older das-cli versions
   ignore unknown keys.

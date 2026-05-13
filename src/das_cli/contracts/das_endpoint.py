@@ -104,9 +104,10 @@ def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
     Other endpoint fields are unchanged: OData's `$.value` envelope and the
     JSON-link paginator on `@odata.nextLink`.
     """
-    # Local import: top-level would close a contracts → bootstrap → contracts cycle
-    # (bootstrap/*.py modules import from contracts.loader and contracts.odcs at
-    # module init).
+    # Local import preserves the one-way bootstrap → contracts package convention.
+    # `naming.py` happens to be a leaf today (imports only `re`), so a top-level
+    # import wouldn't close a cycle — but the convention is package-level, and the
+    # fallback heuristic is only used in this one function.
     from das_cli.bootstrap.naming import pluralize_preserving_case
 
     spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")
