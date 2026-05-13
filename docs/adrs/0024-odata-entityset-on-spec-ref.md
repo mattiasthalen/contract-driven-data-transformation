@@ -1,6 +1,6 @@
 # 0024. OData EntitySet name persisted on `das.spec_ref`
 
-- **Status:** Accepted
+- **Status:** Accepted (extended by ADR-0025)
 - **Date:** 2026-05-13
 - **Deciders:** mattiasthalen
 

@@ -30,4 +30,5 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0021 | OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret | Accepted |
 | 0022 | File-based sources via a single `type: filesystem` umbrella | Accepted |
 | 0023 | Opt-in row-level provenance via `das.spec_ref.inject` | Accepted |
-| 0024 | OData EntitySet name persisted on `das.spec_ref` | Accepted |
+| 0024 | OData EntitySet name persisted on `das.spec_ref` | Accepted (extended by ADR-0025) |
+| 0025 | OData bootstrap driven by `<EntityContainer><EntitySet>` | Accepted |
