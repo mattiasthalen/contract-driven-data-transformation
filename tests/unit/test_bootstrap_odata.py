@@ -75,3 +75,100 @@ def test_no_cursor_when_no_modified_date(sample_xml: str) -> None:
     dept = next(c for c in contracts if c.resource_name == "departments")
     cursor_props = [p for p in dept.contract.custom_properties if p.property == "das.cursor"]
     assert cursor_props == []
+
+
+def test_entity_set_added_when_container_present(sample_xml: str) -> None:
+    """The fixture's EntityContainer declares Products and Departments — both
+    should land on das.spec_ref.entity_set."""
+    contracts = bootstrap_odata_contracts(sample_xml, source_name="adventureworks")
+    products = next(c for c in contracts if c.resource_name == "products")
+    departments = next(c for c in contracts if c.resource_name == "departments")
+
+    prod_spec = next(
+        p for p in products.contract.custom_properties if p.property == "das.spec_ref"
+    )
+    dept_spec = next(
+        p for p in departments.contract.custom_properties if p.property == "das.spec_ref"
+    )
+
+    assert prod_spec.value == {"kind": "odata", "type": "Product", "entity_set": "Products"}
+    assert dept_spec.value == {
+        "kind": "odata",
+        "type": "Department",
+        "entity_set": "Departments",
+    }
+
+
+def test_entity_set_strips_namespace_from_entity_type() -> None:
+    """`EntityType="X.Y.Z.Address"` must key on the bare `Address`, not the qualified form."""
+    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
+      <EntityType Name="Address">
+        <Key><PropertyRef Name="AddressId" /></Key>
+        <Property Name="AddressId" Type="Edm.Int32" Nullable="false" />
+      </EntityType>
+      <EntityContainer Name="Default">
+        <EntitySet Name="Addresses" EntityType="Some.Deep.Namespace.Address" />
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
+'''
+    contracts = bootstrap_odata_contracts(xml, source_name="aw")
+    addr = next(c for c in contracts if c.resource_name == "address")
+    spec = next(p for p in addr.contract.custom_properties if p.property == "das.spec_ref")
+    assert spec.value == {"kind": "odata", "type": "Address", "entity_set": "Addresses"}
+
+
+def test_entity_set_omitted_when_no_container() -> None:
+    """`$metadata` without an EntityContainer keeps the legacy spec_ref shape."""
+    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
+      <EntityType Name="Product">
+        <Key><PropertyRef Name="ProductId" /></Key>
+        <Property Name="ProductId" Type="Edm.Int32" Nullable="false" />
+      </EntityType>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
+'''
+    contracts = bootstrap_odata_contracts(xml, source_name="aw")
+    prod = next(c for c in contracts if c.resource_name == "products")
+    spec = next(p for p in prod.contract.custom_properties if p.property == "das.spec_ref")
+    assert spec.value == {"kind": "odata", "type": "Product"}
+    assert "entity_set" not in spec.value
+
+
+def test_entity_set_omitted_when_type_not_in_container() -> None:
+    """EntityContainer that covers only some EntityTypes — uncovered types still emit."""
+    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
+      <EntityType Name="Product">
+        <Key><PropertyRef Name="ProductId" /></Key>
+        <Property Name="ProductId" Type="Edm.Int32" Nullable="false" />
+      </EntityType>
+      <EntityType Name="Department">
+        <Key><PropertyRef Name="DepartmentId" /></Key>
+        <Property Name="DepartmentId" Type="Edm.Int16" Nullable="false" />
+      </EntityType>
+      <EntityContainer Name="Default">
+        <EntitySet Name="Products" EntityType="Test.Models.Product" />
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
+'''
+    contracts = bootstrap_odata_contracts(xml, source_name="aw")
+    prod = next(c for c in contracts if c.resource_name == "products")
+    dept = next(c for c in contracts if c.resource_name == "departments")
+    prod_spec = next(p for p in prod.contract.custom_properties if p.property == "das.spec_ref")
+    dept_spec = next(p for p in dept.contract.custom_properties if p.property == "das.spec_ref")
+    assert prod_spec.value == {"kind": "odata", "type": "Product", "entity_set": "Products"}
+    assert dept_spec.value == {"kind": "odata", "type": "Department"}
+    assert "entity_set" not in dept_spec.value

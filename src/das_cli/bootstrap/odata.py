@@ -83,7 +83,12 @@ def _pick_cursor(properties: list[OdcsProperty]) -> str | None:
     return None
 
 
-def _build_contract(entity: ElementTree.Element, source_name: str) -> LoadedContract:
+def _build_contract(
+    entity: ElementTree.Element,
+    source_name: str,
+    *,
+    entity_set_by_type: dict[str, str],
+) -> LoadedContract:
     type_name = entity.get("Name", "")
     key_names: set[str] = set()
     key_elem = entity.find("edm:Key", _NS)
@@ -114,7 +119,9 @@ def _build_contract(entity: ElementTree.Element, source_name: str) -> LoadedCont
                 properties=properties,
             )
         ],
-        customProperties=_build_custom_properties(type_name, properties),
+        customProperties=_build_custom_properties(
+            type_name, properties, entity_set=entity_set_by_type.get(type_name)
+        ),
     )
 
     return LoadedContract(
@@ -125,10 +132,16 @@ def _build_contract(entity: ElementTree.Element, source_name: str) -> LoadedCont
 
 
 def _build_custom_properties(
-    type_name: str, properties: list[OdcsProperty]
+    type_name: str, properties: list[OdcsProperty], *, entity_set: str | None
 ) -> list[CustomProperty]:
+    # See ADR-0024: persist the authoritative EntitySet name on das.spec_ref when
+    # $metadata declares one. synthesize_odata_endpoint() prefers this over its
+    # case-preserving pluralization heuristic.
+    spec_ref_value: dict[str, str] = {"kind": "odata", "type": type_name}
+    if entity_set:
+        spec_ref_value["entity_set"] = entity_set
     cps: list[CustomProperty] = [
-        CustomProperty(property="das.spec_ref", value={"kind": "odata", "type": type_name}),
+        CustomProperty(property="das.spec_ref", value=spec_ref_value),
     ]
     cursor = _pick_cursor(properties)
     if cursor:
@@ -136,10 +149,32 @@ def _build_custom_properties(
     return cps
 
 
+def _build_entity_set_map(root: ElementTree.Element) -> dict[str, str]:
+    """Map bare EntityType name → declared EntitySet `Name` from `<EntityContainer>`.
+
+    Strips the namespace prefix from the EntitySet's `EntityType` attribute
+    (`AdventureWorks.Address` → `Address`). Returns an empty dict if `$metadata`
+    has no EntityContainer.
+    """
+    out: dict[str, str] = {}
+    for container in root.iter(f"{{{_NS['edm']}}}EntityContainer"):
+        for entity_set in container.findall("edm:EntitySet", _NS):
+            set_name = entity_set.get("Name")
+            qualified_type = entity_set.get("EntityType", "")
+            if not set_name or not qualified_type:
+                continue
+            bare_type = qualified_type.rsplit(".", 1)[-1]
+            out[bare_type] = set_name
+    return out
+
+
 def bootstrap_odata_contracts(metadata_xml: str, *, source_name: str) -> list[LoadedContract]:
     """Parse $metadata XML and return one LoadedContract per EntityType."""
     root = ElementTree.fromstring(metadata_xml)
+    entity_set_by_type = _build_entity_set_map(root)
     out: list[LoadedContract] = []
     for entity in root.iter(f"{{{_NS['edm']}}}EntityType"):
-        out.append(_build_contract(entity, source_name=source_name))
+        out.append(
+            _build_contract(entity, source_name=source_name, entity_set_by_type=entity_set_by_type)
+        )
     return out
