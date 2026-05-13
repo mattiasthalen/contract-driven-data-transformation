@@ -42,11 +42,12 @@ case has no authoritative source of "what is queryable", so the
 heuristic fallback in `synthesize_odata_endpoint()` (ADR-0024) does its
 documented job.
 
-Resource naming (`pluralize(snake_case(type_name))`) is unchanged.
-`das.spec_ref.entity_set` semantics (ADR-0024) are unchanged. The
-heuristic fallback in `synthesize_odata_endpoint()` is now reached only
-by container-less metadata or pre-ADR-0024 contracts — exactly the
-purpose ADR-0024 documented for it.
+Bootstrap-time contract `resource_name` derivation (`pluralize(type_name)`,
+which snake-cases internally) is unchanged. `das.spec_ref.entity_set`
+semantics (ADR-0024) are unchanged. The URL-path heuristic fallback in
+`synthesize_odata_endpoint()` — `pluralize_preserving_case(spec_ref.type)`
+— is now reached only by container-less metadata or pre-ADR-0024
+contracts, which is exactly the purpose ADR-0024 documented for it.
 
 ## Alternatives considered
 
@@ -66,9 +67,9 @@ purpose ADR-0024 documented for it.
 ## Consequences
 
 - **Positive:** Bootstrap output aligns with what the server actually
-  serves. The heuristic fallback in `synthesize_odata_endpoint()`
-  becomes reachable only via container-less metadata or pre-ADR-0024
-  contracts — exactly its documented purpose.
+  serves. A fresh `das contract bootstrap <source>` against any
+  OData service with a well-formed `<EntityContainer>` will not emit
+  contracts that 404 by default.
 - **Negative:** Pre-existing on-disk contracts for EntityTypes now
   dropped (e.g., `passwords.odcs.yaml` on AdventureWorks) remain until
   the user re-bootstraps with `--force`. Documented migration path; no
