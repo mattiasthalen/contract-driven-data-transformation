@@ -67,7 +67,7 @@ def test_spec_ref_added(sample_xml: str) -> None:
     contracts = bootstrap_odata_contracts(sample_xml, source_name="adventureworks")
     products = next(c for c in contracts if c.resource_name == "products")
     spec = next(p for p in products.contract.custom_properties if p.property == "das.spec_ref")
-    assert spec.value == {"kind": "odata", "type": "Product"}
+    assert spec.value == {"kind": "odata", "type": "Product", "entity_set": "Products"}
 
 
 def test_no_cursor_when_no_modified_date(sample_xml: str) -> None:

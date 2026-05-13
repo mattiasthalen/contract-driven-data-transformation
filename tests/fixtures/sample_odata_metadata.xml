@@ -16,6 +16,10 @@
         <Property Name="DepartmentId" Type="Edm.Int16" Nullable="false" />
         <Property Name="Name" Type="Edm.String" Nullable="false" />
       </EntityType>
+      <EntityContainer Name="Default">
+        <EntitySet Name="Products" EntityType="Test.Models.Product" />
+        <EntitySet Name="Departments" EntityType="Test.Models.Department" />
+      </EntityContainer>
     </Schema>
   </edmx:DataServices>
 </edmx:Edmx>
