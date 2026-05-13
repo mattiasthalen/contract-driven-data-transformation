@@ -91,11 +91,39 @@ def build_paginator(pagination: dict[str, Any]) -> BasePaginator:
 def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
     """Default endpoint for an OData contract that lacks `das.endpoint`.
 
-    Reproduces v0.1's call shape exactly.
+    Path resolution order (see ADR-0024):
+
+    1. `das.spec_ref.entity_set` — authoritative, captured at bootstrap from
+       `$metadata`'s `<EntityContainer><EntitySet>`.
+    2. `pluralize_preserving_case(das.spec_ref.type)` — case-preserving
+       heuristic for contracts bootstrapped before ADR-0024 landed, or for
+       `$metadata` without an EntityContainer.
+    3. `contract.resource_name` — last-ditch fallback when `das.spec_ref` is
+       absent entirely.
+
+    Other endpoint fields are unchanged: OData's `$.value` envelope and the
+    JSON-link paginator on `@odata.nextLink`.
     """
+    # Local import preserves the one-way bootstrap → contracts package convention.
+    # `naming.py` happens to be a leaf today (imports only `re`), so a top-level
+    # import wouldn't close a cycle — but the convention is package-level, and the
+    # fallback heuristic is only used in this one function.
+    from das_cli.bootstrap.naming import pluralize_preserving_case
+
     spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")
-    type_name = spec_ref.get("type") if isinstance(spec_ref, dict) else None
-    path = f"/{type_name}s" if type_name else f"/{contract.resource_name}"
+    if isinstance(spec_ref, dict):
+        entity_set = spec_ref.get("entity_set")
+        if isinstance(entity_set, str) and entity_set:
+            path = f"/{entity_set}"
+        else:
+            type_name = spec_ref.get("type")
+            if isinstance(type_name, str) and type_name:
+                path = f"/{pluralize_preserving_case(type_name)}"
+            else:
+                path = f"/{contract.resource_name}"
+    else:
+        path = f"/{contract.resource_name}"
+
     return DasEndpoint(
         path=path,
         response_path="$.value",

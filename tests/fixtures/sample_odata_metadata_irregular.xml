@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="AdventureWorks">
+      <EntityType Name="Address">
+        <Key><PropertyRef Name="AddressId" /></Key>
+        <Property Name="AddressId" Type="Edm.Int32" Nullable="false" />
+        <Property Name="AddressLine1" Type="Edm.String" Nullable="true" />
+      </EntityType>
+      <EntityType Name="Currency">
+        <Key><PropertyRef Name="CurrencyCode" /></Key>
+        <Property Name="CurrencyCode" Type="Edm.String" Nullable="false" MaxLength="3" />
+        <Property Name="Name" Type="Edm.String" Nullable="false" />
+      </EntityType>
+      <EntityContainer Name="Default">
+        <EntitySet Name="Addresses" EntityType="AdventureWorks.Address" />
+        <EntitySet Name="Currencies" EntityType="AdventureWorks.Currency" />
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

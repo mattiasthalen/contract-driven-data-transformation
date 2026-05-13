@@ -159,6 +159,75 @@ def test_synthesize_odata_falls_back_to_resource_name_when_no_spec_ref() -> None
     assert ep.path == "/products"
 
 
+def test_synthesize_uses_entity_set_when_present() -> None:
+    """Authoritative entity_set wins over the heuristic."""
+    c = _contract(
+        "address",
+        CustomProperty(
+            property="das.spec_ref",
+            value={"kind": "odata", "type": "Address", "entity_set": "Addresses"},
+        ),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/Addresses"
+
+
+def test_synthesize_heuristic_handles_plus_es() -> None:
+    """No entity_set → pluralize_preserving_case kicks in. Address → Addresses."""
+    c = _contract(
+        "address",
+        CustomProperty(property="das.spec_ref", value={"kind": "odata", "type": "Address"}),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/Addresses"
+
+
+def test_synthesize_heuristic_handles_y_to_ies() -> None:
+    """No entity_set → Currency → Currencies via y→ies."""
+    c = _contract(
+        "currencies",
+        CustomProperty(property="das.spec_ref", value={"kind": "odata", "type": "Currency"}),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/Currencies"
+
+
+def test_synthesize_heuristic_handles_business_entity() -> None:
+    """No entity_set → BusinessEntity → BusinessEntities via y→ies."""
+    c = _contract(
+        "business_entities",
+        CustomProperty(property="das.spec_ref", value={"kind": "odata", "type": "BusinessEntity"}),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/BusinessEntities"
+
+
+def test_synthesize_entity_set_overrides_heuristic() -> None:
+    """If entity_set is present, it wins even when the heuristic disagrees.
+
+    Useful when $metadata declares a custom EntitySet name unrelated to its
+    EntityType (e.g., set 'People' for type 'Person')."""
+    c = _contract(
+        "people",
+        CustomProperty(
+            property="das.spec_ref",
+            value={"kind": "odata", "type": "Person", "entity_set": "People"},
+        ),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/People"
+
+
+def test_synthesize_falls_back_to_resource_name_when_spec_ref_lacks_type_and_entity_set() -> None:
+    """A degraded spec_ref (dict with kind only) falls through to resource_name."""
+    c = _contract(
+        "customers",
+        CustomProperty(property="das.spec_ref", value={"kind": "odata"}),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/customers"
+
+
 def test_resolve_explicit_endpoint_wins() -> None:
     c = _contract(
         "customers",
