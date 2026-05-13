@@ -104,6 +104,9 @@ def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
     Other endpoint fields are unchanged: OData's `$.value` envelope and the
     JSON-link paginator on `@odata.nextLink`.
     """
+    # Local import: top-level would close a contracts → bootstrap → contracts cycle
+    # (bootstrap/*.py modules import from contracts.loader and contracts.odcs at
+    # module init).
     from das_cli.bootstrap.naming import pluralize_preserving_case
 
     spec_ref = get_das_value(contract.contract.custom_properties, "das.spec_ref")

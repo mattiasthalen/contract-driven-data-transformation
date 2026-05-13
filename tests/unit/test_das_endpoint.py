@@ -220,6 +220,16 @@ def test_synthesize_entity_set_overrides_heuristic() -> None:
     assert ep.path == "/People"
 
 
+def test_synthesize_falls_back_to_resource_name_when_spec_ref_lacks_type_and_entity_set() -> None:
+    """A degraded spec_ref (dict with kind only) falls through to resource_name."""
+    c = _contract(
+        "customers",
+        CustomProperty(property="das.spec_ref", value={"kind": "odata"}),
+    )
+    ep = synthesize_odata_endpoint(c)
+    assert ep.path == "/customers"
+
+
 def test_resolve_explicit_endpoint_wins() -> None:
     c = _contract(
         "customers",
