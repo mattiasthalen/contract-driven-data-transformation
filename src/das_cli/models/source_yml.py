@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SourceType = Literal["odata", "openapi", "rest", "sql", "filesystem"]
 AuthType = Literal["none", "bearer", "basic", "api_key"]
-SpecKind = Literal["odata", "openapi", "sql", "none"]
+SpecKind = Literal["odata", "openapi", "sql", "filesystem", "none"]
 
 
 class SpecConfig(BaseModel):

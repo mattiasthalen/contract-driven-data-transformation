@@ -72,6 +72,80 @@ das contract bootstrap finance
 das ingest finance
 ```
 
+For a CSV source (local files), point das at a directory of CSV files.
+`das contract bootstrap` walks the directory and emits one contract per
+file; widen `das.spec_ref.path` to a glob if you want monthly drops
+combined into a single resource (ADR-0022):
+
+```bash
+das source add accounts \
+  --type filesystem \
+  --url ./data/accounts/
+
+das contract bootstrap accounts
+# Edit contracts/accounts/*.odcs.yaml — widen `path` to a glob and refine types.
+
+das ingest accounts
+```
+
+For an Excel source (local `.xlsx` workbooks), point das at a directory
+of workbooks. `das contract bootstrap` enumerates each workbook's
+sheets and emits one contract per `(workbook, sheet)`. Each contract's
+`das.spec_ref.path` is the workbook filename; `sheet` selects which
+sheet to read. Use `inject: {col: sheet}` if you want the sheet name
+projected as a column (ADR-0023).
+
+```bash
+uv tool install das-cli --with openpyxl
+
+das source add q1-exports \
+  --type filesystem \
+  --url ./data/q1-exports/
+
+das contract bootstrap q1-exports
+# Edit contracts/q1-exports/*.odcs.yaml — set primary keys, refine types.
+
+das ingest q1-exports
+```
+
+For an XML source (local files), provide an XPath to identify each
+record element. The reader streams matched elements via lxml's
+iterparse; column names come from the element's attributes + direct
+child elements. Namespaced documents are supported by declaring
+`namespaces` in the contract's `das.spec_ref`.
+
+```bash
+uv tool install das-cli --with lxml
+
+das source add catalog \
+  --type filesystem \
+  --url ./data/catalog/
+
+das contract bootstrap catalog --xpath '//customer'
+# Edit contracts/catalog/*.odcs.yaml — set primary keys, refine types.
+
+das ingest catalog
+```
+
+For a QVD source (local Qlik `.qvd` exports), point das at a directory
+of QVD files. Unlike csv/excel/xml — where bootstrap defaults all
+column types to `string` — QVD's embedded metadata gives das the real
+types up front (integer/number/string/date/timestamp), so you usually
+only need to set primary keys post-bootstrap.
+
+```bash
+uv tool install das-cli --with pyqvd
+
+das source add finance \
+  --type filesystem \
+  --url ./data/finance/
+
+das contract bootstrap finance
+# Edit contracts/finance/*.odcs.yaml — set primary keys (types already good).
+
+das ingest finance
+```
+
 After `das ingest`:
 
 - raw JSONL lands in `./landing/`, hive-partitioned by extract date
@@ -248,6 +322,10 @@ end-to-end test against a real instance.
 | OpenAPI / REST      | Per-resource `das.endpoint` (ADR-0014, 0015)           |
 | Oracle (oracledb)   | SQLAlchemy reflection (ADR-0018); Oracle Free          |
 | SQL Server (pyodbc) | SQLAlchemy reflection (ADR-0018); ODBC Driver 18       |
+| CSV (local)         | Filesystem source via dlt (ADR-0022); glob across files |
+| Excel (local .xlsx) | openpyxl read-only streaming (ADR-0022); one resource per sheet |
+| XML (local)         | lxml iterparse streaming (ADR-0022); xpath-driven records  |
+| QVD (Qlik export)   | pyqvd chunked streaming (ADR-0022); types inferred from header |
 
 ### Verified destinations (against OData / AdventureWorks)
 

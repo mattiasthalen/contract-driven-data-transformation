@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customers xmlns:das="http://example.com/das">
+  <customer id="1">
+    <name>Alice</name>
+    <signup_month>2024-01</signup_month>
+  </customer>
+  <customer id="2">
+    <name>Bob</name>
+    <signup_month>2024-01</signup_month>
+  </customer>
+  <customer id="3">
+    <name>Charlie</name>
+    <signup_month>2024-02</signup_month>
+  </customer>
+</customers>

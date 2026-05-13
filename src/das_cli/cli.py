@@ -275,6 +275,10 @@ def _source_yml_template(name: str, source_type: str, url: str, auth_type: str) 
         spec = f"spec:\n  kind: odata\n  metadata_url: {url.rstrip('/')}/$metadata\n"
     elif source_type in {"openapi", "rest"}:
         spec = f"spec:\n  kind: openapi\n  swagger_url: {url.rstrip('/')}/swagger.json\n"
+    elif source_type == "filesystem":
+        # See ADR-0022: filesystem sources discover files from `endpoint`; no
+        # remote spec URL is needed, but spec.kind must match for bootstrap dispatch.
+        spec = "spec:\n  kind: filesystem\n"
     else:
         spec = "spec:\n  kind: none\n"
 
@@ -346,6 +350,15 @@ def source_add(
         url_err = _validate_sql_url(url)
         if url_err is not None:
             die(url_err, code=USAGE)
+
+    if type_ == "filesystem" and auth != "none":
+        # See ADR-0022: filesystem credentials flow through dlt's filesystem
+        # config (env vars), not the per-source auth block.
+        die(
+            "--auth is not used for filesystem sources; blob credentials flow "
+            "through dlt's filesystem config (env vars).",
+            code=USAGE,
+        )
 
     src_dir = Path("contracts") / name
     if src_dir.exists():
@@ -430,6 +443,13 @@ def contract_bootstrap(
         str | None,
         typer.Option("--only", help="Comma-separated resource names to limit output."),
     ] = None,
+    xpath: Annotated[
+        str | None,
+        typer.Option(
+            "--xpath",
+            help="XPath for filesystem .xml record extraction (e.g. //customer).",
+        ),
+    ] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
     force: Annotated[bool, typer.Option("--force")] = False,
 ) -> None:
@@ -443,7 +463,9 @@ def contract_bootstrap(
     from das_cli.exit_codes import GENERIC, USAGE
     from das_cli.output import die, info, success
 
-    src_dir = Path("contracts") / source
+    config_path: Path = ctx.obj["config_path"] if ctx.obj else Path("das.yaml")
+    contracts_root = config_path.parent / "contracts"
+    src_dir = contracts_root / source
     if not src_dir.is_dir():
         die(f"Source '{source}' not found at {src_dir}", code=USAGE)
 
@@ -568,6 +590,14 @@ def contract_bootstrap(
         from das_cli.bootstrap.sql import bootstrap_sql_contracts
 
         loaded = bootstrap_sql_contracts(scfg, source_name=source)
+    elif scfg.spec.kind == "filesystem":
+        # See ADR-0022.
+        from das_cli.bootstrap.filesystem import bootstrap_filesystem_contracts
+
+        try:
+            loaded = bootstrap_filesystem_contracts(scfg, source_name=source, xpath=xpath)
+        except ValueError as exc:
+            die(str(exc), code=USAGE)
     else:
         die(f"Cannot bootstrap from spec.kind={scfg.spec.kind}", code=USAGE)
         return

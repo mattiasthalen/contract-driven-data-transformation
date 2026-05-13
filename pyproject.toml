@@ -17,6 +17,11 @@ dependencies = [
     "requests>=2.31",
 ]
 
+[project.optional-dependencies]
+excel = ["openpyxl>=3.1"]
+xml = ["lxml>=5.2"]
+qvd = ["pyqvd>=2.3"]
+
 [project.scripts]
 das = "das_cli.cli:app"
 
@@ -42,6 +47,10 @@ dev = [
     "oracledb>=2.0",
     "pyodbc>=5.0",
     "python-dotenv>=1.0",
+    "openpyxl>=3.1",
+    "lxml>=5.2",
+    "lxml-stubs>=0.5",
+    "pyqvd>=2.3",
 ]
 
 [tool.pytest.ini_options]
