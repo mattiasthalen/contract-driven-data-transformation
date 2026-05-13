@@ -34,7 +34,10 @@ queried.
 `bootstrap_odata_contracts()` iterates `<EntityContainer><EntitySet>`
 declarations and looks up the backing `<EntityType>` element for schema.
 One contract per `<EntitySet>`. EntityTypes referenced only via
-`NavigationProperty` / `Collection(...)` are dropped.
+`NavigationProperty` / `Collection(...)` are dropped. A container with
+zero `<EntitySet>` children emits zero contracts — an empty container is
+the service declaring "nothing queryable," not a trigger to fall back to
+the EntityType walk.
 
 When `<EntityContainer>` is absent (rare; OData v1/v2 or stripped
 metadata), preserve the legacy per-EntityType walk. The container-less
@@ -70,10 +73,13 @@ contracts, which is exactly the purpose ADR-0024 documented for it.
   serves. A fresh `das contract bootstrap <source>` against any
   OData service with a well-formed `<EntityContainer>` will not emit
   contracts that 404 by default.
-- **Negative:** Pre-existing on-disk contracts for EntityTypes now
-  dropped (e.g., `passwords.odcs.yaml` on AdventureWorks) remain until
-  the user re-bootstraps with `--force`. Documented migration path; no
-  automatic upgrade.
+- **Negative:** Pre-existing on-disk contracts for EntityTypes the new
+  bootstrap no longer produces (e.g., `passwords.odcs.yaml` on
+  AdventureWorks) are not removed by re-bootstrapping. `--force`
+  overwrites contracts that the new bootstrap still produces; it has no
+  deletion path. Stale files linger on disk until the user deletes them
+  manually (or a future `das contract prune` command removes them).
+  Without cleanup, the stale contracts continue to 404 at extract time.
 - **Neutral:** Container-less metadata follows the same legacy path as
   before. Existing diff and bootstrap tests over container-less
   fixtures continue to pass unchanged.
