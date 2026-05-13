@@ -19,12 +19,14 @@ OData bootstrap (`bootstrap/odata.py`) reads `<EntityContainer><EntitySet>` and
 persists the set name on `das.spec_ref.entity_set` for each EntityType with a
 matching declaration:
 
-    customProperties:
-      - property: das.spec_ref
-        value:
-          kind: odata
-          type: Address
-          entity_set: Addresses
+```yaml
+customProperties:
+  - property: das.spec_ref
+    value:
+      kind: odata
+      type: Address
+      entity_set: Addresses
+```
 
 `synthesize_odata_endpoint()` resolves the path in this order:
 
