@@ -84,9 +84,7 @@ def test_entity_set_added_when_container_present(sample_xml: str) -> None:
     products = next(c for c in contracts if c.resource_name == "products")
     departments = next(c for c in contracts if c.resource_name == "departments")
 
-    prod_spec = next(
-        p for p in products.contract.custom_properties if p.property == "das.spec_ref"
-    )
+    prod_spec = next(p for p in products.contract.custom_properties if p.property == "das.spec_ref")
     dept_spec = next(
         p for p in departments.contract.custom_properties if p.property == "das.spec_ref"
     )
@@ -101,7 +99,7 @@ def test_entity_set_added_when_container_present(sample_xml: str) -> None:
 
 def test_entity_set_strips_namespace_from_entity_type() -> None:
     """`EntityType="X.Y.Z.Address"` must key on the bare `Address`, not the qualified form."""
-    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
 <edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
   <edmx:DataServices>
     <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
@@ -115,7 +113,7 @@ def test_entity_set_strips_namespace_from_entity_type() -> None:
     </Schema>
   </edmx:DataServices>
 </edmx:Edmx>
-'''
+"""
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
     addr = next(c for c in contracts if c.resource_name == "address")
     spec = next(p for p in addr.contract.custom_properties if p.property == "das.spec_ref")
@@ -124,7 +122,7 @@ def test_entity_set_strips_namespace_from_entity_type() -> None:
 
 def test_entity_set_omitted_when_no_container() -> None:
     """`$metadata` without an EntityContainer keeps the legacy spec_ref shape."""
-    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
 <edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
   <edmx:DataServices>
     <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
@@ -135,7 +133,7 @@ def test_entity_set_omitted_when_no_container() -> None:
     </Schema>
   </edmx:DataServices>
 </edmx:Edmx>
-'''
+"""
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
     prod = next(c for c in contracts if c.resource_name == "products")
     spec = next(p for p in prod.contract.custom_properties if p.property == "das.spec_ref")
@@ -145,7 +143,7 @@ def test_entity_set_omitted_when_no_container() -> None:
 
 def test_entity_set_omitted_when_type_not_in_container() -> None:
     """EntityContainer that covers only some EntityTypes — uncovered types still emit."""
-    xml = '''<?xml version="1.0" encoding="UTF-8"?>
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
 <edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
   <edmx:DataServices>
     <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
@@ -163,7 +161,7 @@ def test_entity_set_omitted_when_type_not_in_container() -> None:
     </Schema>
   </edmx:DataServices>
 </edmx:Edmx>
-'''
+"""
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
     prod = next(c for c in contracts if c.resource_name == "products")
     dept = next(c for c in contracts if c.resource_name == "departments")

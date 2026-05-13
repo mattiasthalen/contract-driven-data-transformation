@@ -196,9 +196,7 @@ def test_synthesize_heuristic_handles_business_entity() -> None:
     """No entity_set → BusinessEntity → BusinessEntities via y→ies."""
     c = _contract(
         "business_entities",
-        CustomProperty(
-            property="das.spec_ref", value={"kind": "odata", "type": "BusinessEntity"}
-        ),
+        CustomProperty(property="das.spec_ref", value={"kind": "odata", "type": "BusinessEntity"}),
     )
     ep = synthesize_odata_endpoint(c)
     assert ep.path == "/BusinessEntities"

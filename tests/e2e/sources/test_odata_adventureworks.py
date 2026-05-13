@@ -79,9 +79,7 @@ def test_adventureworks_bootstrap_extract_load(workspace: Path, cli_runner: CliR
         db.close()
 
 
-def test_adventureworks_irregular_plural_addresses(
-    workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_adventureworks_irregular_plural_addresses(workspace: Path, cli_runner: CliRunner) -> None:
     """Regression: issue #61 — Address → /Addresses (not /Addresss).
 
     Bootstraps the addresses resource against the live AdventureWorks OData
