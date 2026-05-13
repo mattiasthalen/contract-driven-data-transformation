@@ -172,3 +172,30 @@ def test_entity_set_omitted_when_type_not_in_container() -> None:
     assert prod_spec.value == {"kind": "odata", "type": "Product", "entity_set": "Products"}
     assert dept_spec.value == {"kind": "odata", "type": "Department"}
     assert "entity_set" not in dept_spec.value
+
+
+@pytest.fixture
+def irregular_xml(fixtures_dir: Path) -> str:
+    return (fixtures_dir / "sample_odata_metadata_irregular.xml").read_text()
+
+
+def test_irregular_plurals_captured_from_entity_container(irregular_xml: str) -> None:
+    """Issue #61 shape: EntityType plurals that the naive +s heuristic gets wrong
+    (Address → Addresses, Currency → Currencies) must be captured from the
+    EntityContainer."""
+    contracts = bootstrap_odata_contracts(irregular_xml, source_name="adventureworks")
+    # resource_name comes from pluralize(snake_case(name)).
+    addr = next(c for c in contracts if c.resource_name == "address")
+    curr = next(c for c in contracts if c.resource_name == "currencies")
+    addr_spec = next(p for p in addr.contract.custom_properties if p.property == "das.spec_ref")
+    curr_spec = next(p for p in curr.contract.custom_properties if p.property == "das.spec_ref")
+    assert addr_spec.value == {
+        "kind": "odata",
+        "type": "Address",
+        "entity_set": "Addresses",
+    }
+    assert curr_spec.value == {
+        "kind": "odata",
+        "type": "Currency",
+        "entity_set": "Currencies",
+    }
