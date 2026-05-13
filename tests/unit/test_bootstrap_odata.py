@@ -10,7 +10,9 @@ def sample_xml(fixtures_dir: Path) -> str:
     return (fixtures_dir / "sample_odata_metadata.xml").read_text()
 
 
-def test_emits_one_contract_per_entity_type(sample_xml: str) -> None:
+def test_emits_one_contract_per_entity_set_when_container_present(sample_xml: str) -> None:
+    """The fixture's EntityContainer declares two EntitySets (Products, Departments);
+    both EntityTypes are referenced so two contracts emit. See ADR-0025."""
     contracts = bootstrap_odata_contracts(sample_xml, source_name="adventureworks")
     names = sorted(c.contract.id for c in contracts)
     assert names == ["adventureworks.departments", "adventureworks.products"]
@@ -141,8 +143,9 @@ def test_entity_set_omitted_when_no_container() -> None:
     assert "entity_set" not in spec.value
 
 
-def test_entity_set_omitted_when_type_not_in_container() -> None:
-    """EntityContainer that covers only some EntityTypes — uncovered types still emit."""
+def test_entity_type_without_entity_set_is_dropped() -> None:
+    """When `<EntityContainer>` is present it is the authority on what is queryable.
+    EntityTypes that don't appear as an EntitySet are dropped — see ADR-0025."""
     xml = """<?xml version="1.0" encoding="UTF-8"?>
 <edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
   <edmx:DataServices>
@@ -163,13 +166,11 @@ def test_entity_set_omitted_when_type_not_in_container() -> None:
 </edmx:Edmx>
 """
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
-    prod = next(c for c in contracts if c.resource_name == "products")
-    dept = next(c for c in contracts if c.resource_name == "departments")
+    resource_names = sorted(c.resource_name for c in contracts)
+    assert resource_names == ["products"]
+    prod = contracts[0]
     prod_spec = next(p for p in prod.contract.custom_properties if p.property == "das.spec_ref")
-    dept_spec = next(p for p in dept.contract.custom_properties if p.property == "das.spec_ref")
     assert prod_spec.value == {"kind": "odata", "type": "Product", "entity_set": "Products"}
-    assert dept_spec.value == {"kind": "odata", "type": "Department"}
-    assert "entity_set" not in dept_spec.value
 
 
 @pytest.fixture
@@ -197,3 +198,27 @@ def test_irregular_plurals_captured_from_entity_container(irregular_xml: str) ->
         "type": "Currency",
         "entity_set": "Currencies",
     }
+
+
+def test_malformed_metadata_entity_set_without_matching_entity_type() -> None:
+    """EntityContainer references a type with no matching <EntityType> element.
+    The orphaned EntitySet is silently skipped; well-formed sets still emit. See ADR-0025."""
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="Test.Models">
+      <EntityType Name="Product">
+        <Key><PropertyRef Name="ProductId" /></Key>
+        <Property Name="ProductId" Type="Edm.Int32" Nullable="false" />
+      </EntityType>
+      <EntityContainer Name="Default">
+        <EntitySet Name="Products" EntityType="Test.Models.Product" />
+        <EntitySet Name="Ghosts" EntityType="Test.Models.Ghost" />
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
+"""
+    contracts = bootstrap_odata_contracts(xml, source_name="aw")
+    resource_names = sorted(c.resource_name for c in contracts)
+    assert resource_names == ["products"]
