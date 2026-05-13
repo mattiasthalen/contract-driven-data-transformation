@@ -7,6 +7,12 @@ Contract-driven ingestion for the raw→staging boundary, built on [dlt](https:/
 [![CI](https://github.com/mattiasthalen/das-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiasthalen/das-cli/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/mattiasthalen/das-cli.svg)](LICENSE)
 
+> Built on the **DAS** (Data As System) layer concept and contract-driven
+> philosophy from Daana's writing — [The rise of the model-driven data
+> engineer](https://blog.daana.dev/blog/the-rise-of-model-driven-data-engineer)
+> and [Contract-driven data
+> transformation](https://blog.daana.dev/blog/contract-driven-data-transformation).
+
 ## What it is
 
 das-cli lands raw source data into a compressed JSONL landing zone, then
