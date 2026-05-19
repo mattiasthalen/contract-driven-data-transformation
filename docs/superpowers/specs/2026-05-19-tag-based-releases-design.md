@@ -5,10 +5,19 @@
 
 ## Context
 
-`das-cli` is published as a PyPI package (`das-cli`) and installed by end
-users with `uv tool install das-cli` per the README. The repository has no
-git tags, no release workflow, and no published version on PyPI. The current
-`pyproject.toml` declares `version = "0.1.0"` statically.
+`das-cli` is the GitHub repository and the CLI command (`das`); its Python
+import path is `das_cli`. The PyPI distribution name `das-cli`, however,
+is already occupied by an unrelated active project (the Royal Netherlands
+Institute for Sea Research's distributed-acoustic-sensing client). The
+package is published instead under the distribution name **`das-layer`**,
+which aligns with the "DAS layer" terminology used throughout the repo's
+README and ADRs.
+
+End users install with `uv tool install das-layer` (or `pip install
+das-layer`) and run the `das` command. The repository has no git tags, no
+release workflow, and nothing on PyPI under either name yet. The current
+`pyproject.toml` declares `name = "das-cli"` and `version = "0.1.0"`
+statically — both need to change.
 
 CI today (`.github/workflows/ci.yml`) is uv-native: every job uses
 `astral-sh/setup-uv@v3`, `uv python install`, `uv sync`, `uv run`. There is
@@ -27,12 +36,18 @@ notes are produced.
 `vX.Y.Z` and pushing the tag. No other trigger (no `workflow_dispatch`,
 no GitHub Release UI trigger).
 
+**Project name.** `pyproject.toml`'s `[project] name` switches from
+`das-cli` to `das-layer`. The Python package (`src/das_cli/`), the
+CLI entry point (`das = "das_cli.cli:app"`), and the GitHub repository name
+are all unchanged.
+
 **Version source.** `pyproject.toml` switches the project version from
 static to dynamic, sourced from the git tag via `hatch-vcs`. The tag is the
 single source of truth — tag and package version cannot drift.
 
 ```toml
 [project]
+name = "das-layer"
 # version = "0.1.0"        ← removed
 dynamic = ["version"]
 
@@ -42,21 +57,23 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 source = "vcs"
-
-[tool.hatch.build.hooks.vcs]
-version-file = "src/das_cli/_version.py"
+fallback-version = "0.0.0"   # so `uv sync` works on shallow clones without tags
 ```
 
 Between tags, local `uv build` produces versions like `0.2.0.dev3+gabcdef0`.
 The release workflow only fires on a tag, so PyPI never receives a dev
-build.
+build. `src/das_cli/__init__.py`'s `__version__` switches from the literal
+`"0.1.0"` to `importlib.metadata.version("das-layer")` so `das --version`
+returns whatever the installed distribution reports — no generated
+`_version.py` file is needed.
 
 **PyPI authentication.** OIDC trusted publishing via
 `pypa/gh-action-pypi-publish@release/v1`. No long-lived tokens stored in
-GitHub. One-time bootstrap on pypi.org: register a trusted publisher (or
-pending publisher, if `das-cli` does not yet exist on PyPI) pointing at
-`mattiasthalen/das-cli`, workflow filename `release.yml`, environment
-blank.
+GitHub. One-time bootstrap on pypi.org: register a **pending publisher**
+for the project name `das-layer` (the project does not yet exist on PyPI),
+pointing at the repository `mattiasthalen/das-cli`, workflow filename
+`release.yml`, environment blank. After the first publish the pending
+publisher promotes to a regular trusted publisher automatically.
 
 **Release notes.** Auto-generated from PR titles since the previous tag,
 using GitHub's `generate_release_notes: true` in
@@ -64,9 +81,11 @@ using GitHub's `generate_release_notes: true` in
 already follow conventional prefixes (`feat(...)`, `fix(...)`,
 `docs(adr): ...`), which render cleanly.
 
-**Install command in docs.** Keep `uv tool install das-cli` as the primary
-in the README quickstart. Add a short note that `pip install das-cli` and
-`pipx install das-cli` also work, for users without uv.
+**Install command in docs.** README quickstart switches every
+`uv tool install das-cli` invocation to `uv tool install das-layer`. Add a
+short note that `pip install das-layer` and `pipx install das-layer` also
+work, for users without uv. The PyPI badge URLs in the README header
+update from `pypi.org/project/das-cli` to `pypi.org/project/das-layer`.
 
 **Tag format.** `vX.Y.Z` with the leading `v` (e.g., `v0.1.0`). Pre-release
 tags (`v0.2.0a1`, `v0.2.0rc1`) flow through the same workflow; PEP 440
@@ -194,19 +213,20 @@ The release workflow cannot be unit-tested. Acceptance is end-to-end:
 
 1. **First tag, real PyPI.** After merge, tag `v0.1.0` on `main`, push
    the tag, watch the workflow.
-   - Build step succeeds; `dist/das_cli-0.1.0-py3-none-any.whl` and
-     `das_cli-0.1.0.tar.gz` appear.
+   - Build step succeeds; `dist/das_layer-0.1.0-py3-none-any.whl` and
+     `das_layer-0.1.0.tar.gz` appear (hatchling derives wheel filenames
+     from the distribution name).
    - `gh-action-pypi-publish` succeeds; the artifact appears on
-     pypi.org/project/das-cli.
+     pypi.org/project/das-layer.
    - GitHub Release `v0.1.0` exists with auto-generated notes and the
      two `dist/` files attached.
 2. **Post-publish install probe.**
-   - `uv tool install das-cli` in a clean shell produces a working `das`
-     binary; `das --help` exits 0.
-   - `pip install das-cli` into a fresh venv does the same.
+   - `uv tool install das-layer` in a clean shell produces a working `das`
+     binary; `das --version` prints `0.1.0`; `das --help` exits 0.
+   - `pip install das-layer` into a fresh venv does the same.
 3. **`hatch-vcs` produces the expected version locally.**
    - On a checkout pointing at the `v0.1.0` tag: `uv build` produces a
-     wheel named `das_cli-0.1.0-...whl` (no `.dev` suffix).
+     wheel named `das_layer-0.1.0-...whl` (no `.dev` suffix).
    - On `main` one commit past the tag: `uv build` produces a wheel
      containing `0.1.0.dev1+<sha>`.
 
