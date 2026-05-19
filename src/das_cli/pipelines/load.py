@@ -183,6 +183,46 @@ def _build_load_resource(
     bucket_url: str | None = None,
     azure: AzureServicePrincipalAuth | AzureDefaultAuth | None = None,
 ) -> Any:
+    """Build the dlt resource for one ODCS contract.
+
+    Dispatches between the vectorized DuckDB path (delta destination,
+    incremental loads with PK) and the original Python loop. See ADR-0028.
+    """
+    return _build_load_resource_python(
+        contract,
+        landing=landing,
+        source=source,
+        resource=resource,
+        hash_exclude=hash_exclude,
+        primary_key=primary_key,
+        pipeline=pipeline,
+        dataset=dataset,
+        schema_contract=schema_contract,
+        table_format=table_format,
+        progress_handle=progress_handle,
+        full=full,
+        bucket_url=bucket_url,
+        azure=azure,
+    )
+
+
+def _build_load_resource_python(
+    contract: LoadedContract,
+    *,
+    landing: LandingConfig,
+    source: str,
+    resource: str,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    pipeline: dlt.Pipeline,
+    dataset: str,
+    schema_contract: dict[str, str],
+    table_format: str | None = None,
+    progress_handle: ProgressHandle | None = None,
+    full: bool = False,
+    bucket_url: str | None = None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None = None,
+) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
 
