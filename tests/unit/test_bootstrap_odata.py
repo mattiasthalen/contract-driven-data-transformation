@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from das_cli.bootstrap.odata import bootstrap_odata_contracts
+from das_cli.contracts.loader import LoadedContract
 
 
 @pytest.fixture
@@ -243,3 +244,82 @@ def test_empty_entity_container_emits_no_contracts() -> None:
 """
     contracts = bootstrap_odata_contracts(xml, source_name="aw")
     assert contracts == []
+
+
+@pytest.fixture
+def variable_decimal_xml(fixtures_dir: Path) -> str:
+    return (fixtures_dir / "sample_odata_metadata_variable_decimal.xml").read_text()
+
+
+def _decimal_props(contracts: list[LoadedContract], resource: str) -> dict[str, str | None]:
+    """Return {property_name: physicalType} for the decimal-bearing entity."""
+    target = next(c for c in contracts if c.resource_name == resource)
+    return {
+        p.name: p.physicalType
+        for p in target.contract.primary_schema.properties
+        if p.logicalType == "number"
+    }
+
+
+def test_decimal_fixed_precision_scale_preserved(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["fixed_amount"] == "decimal(19,4)"
+
+
+def test_decimal_scale_zero_preserved(variable_decimal_xml: str) -> None:
+    """Scale='0' is a real declaration (integer-valued decimal) and must not
+    be treated as missing. Regression guard for the parsing logic."""
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["integer_amount"] == "decimal(10,0)"
+
+
+def test_decimal_scale_variable_falls_back_to_max(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["variable_scale_amount"] == "decimal(38,9)"
+
+
+def test_decimal_precision_variable_falls_back_to_max(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["variable_precision_amount"] == "decimal(38,9)"
+
+
+def test_decimal_missing_precision_falls_back_to_max(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["missing_precision_amount"] == "decimal(38,9)"
+
+
+def test_decimal_missing_scale_falls_back_to_max(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["missing_scale_amount"] == "decimal(38,9)"
+
+
+def test_decimal_unannotated_falls_back_to_max(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["unannotated_amount"] == "decimal(38,9)"
+
+
+def test_decimal_nonsense_precision_falls_back_to_max(variable_decimal_xml: str) -> None:
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["nonsense_precision_amount"] == "decimal(38,9)"
+
+
+def test_decimal_zero_precision_falls_back_to_max(variable_decimal_xml: str) -> None:
+    """Precision='0' is invalid per the OData CSDL spec — fall back."""
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["zero_precision_amount"] == "decimal(38,9)"
+
+
+def test_decimal_scale_exceeds_precision_falls_back_to_max(variable_decimal_xml: str) -> None:
+    """Scale > Precision is invalid per the OData CSDL spec — fall back."""
+    contracts = bootstrap_odata_contracts(variable_decimal_xml, source_name="vardec")
+    physical = _decimal_props(contracts, "readings")
+    assert physical["scale_exceeds_precision_amount"] == "decimal(38,9)"

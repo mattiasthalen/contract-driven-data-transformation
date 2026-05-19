@@ -33,3 +33,4 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0024 | OData EntitySet name persisted on `das.spec_ref` | Accepted (extended by ADR-0025) |
 | 0025 | OData bootstrap driven by `<EntityContainer><EntitySet>` | Accepted |
 | 0026 | Tag-based releases via hatch-vcs and PyPI OIDC trusted publishing | Accepted |
+| 0027 | Max-precision fallback for variable/unspecified OData decimals | Accepted |

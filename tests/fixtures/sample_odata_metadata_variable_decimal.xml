@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx" Version="4.0">
+  <edmx:DataServices>
+    <Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="VarDec">
+      <EntityType Name="Reading">
+        <Key><PropertyRef Name="ReadingId" /></Key>
+        <Property Name="ReadingId" Type="Edm.Int32" Nullable="false" />
+        <Property Name="FixedAmount" Type="Edm.Decimal" Nullable="true" Precision="19" Scale="4" />
+        <Property Name="IntegerAmount" Type="Edm.Decimal" Nullable="true" Precision="10" Scale="0" />
+        <Property Name="VariableScaleAmount" Type="Edm.Decimal" Nullable="true" Precision="19" Scale="Variable" />
+        <Property Name="VariablePrecisionAmount" Type="Edm.Decimal" Nullable="true" Precision="Variable" Scale="4" />
+        <Property Name="MissingPrecisionAmount" Type="Edm.Decimal" Nullable="true" Scale="4" />
+        <Property Name="MissingScaleAmount" Type="Edm.Decimal" Nullable="true" Precision="19" />
+        <Property Name="UnannotatedAmount" Type="Edm.Decimal" Nullable="true" />
+        <Property Name="NonsensePrecisionAmount" Type="Edm.Decimal" Nullable="true" Precision="foo" Scale="4" />
+        <Property Name="ZeroPrecisionAmount" Type="Edm.Decimal" Nullable="true" Precision="0" Scale="0" />
+        <Property Name="ScaleExceedsPrecisionAmount" Type="Edm.Decimal" Nullable="true" Precision="5" Scale="9" />
+      </EntityType>
+      <EntityContainer Name="Default">
+        <EntitySet Name="Readings" EntityType="VarDec.Reading" />
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

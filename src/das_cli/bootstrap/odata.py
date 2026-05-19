@@ -43,14 +43,30 @@ _EDM_TO_LOGICAL: dict[str, tuple[str, str | None]] = {
 
 _CURSOR_HINTS = ("ModifiedDate", "LastModified", "UpdatedAt", "UpdatedDate")
 
+# See ADR-0027: max-precision fallback for variable/unspecified decimals.
+_MAX_DECIMAL = "decimal(38,9)"
+
+
+def _parse_int(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
 
 def _logical_for(
     edm_type: str, *, precision: str | None, scale: str | None
 ) -> tuple[str, str | None]:
     if edm_type == "Edm.Decimal":
-        if precision and scale is not None:
-            return ("number", f"decimal({precision},{scale})")
-        return ("number", "decimal(19,4)")  # safe default
+        # See ADR-0027: honor (P,S) only when both satisfy OData CSDL
+        # constraints; otherwise fall back to _MAX_DECIMAL.
+        p = _parse_int(precision)
+        s = _parse_int(scale)
+        if p is not None and s is not None and p >= 1 and 0 <= s <= p:
+            return ("number", f"decimal({p},{s})")
+        return ("number", _MAX_DECIMAL)
     if edm_type in _EDM_TO_LOGICAL:
         return _EDM_TO_LOGICAL[edm_type]
     return ("string", None)
