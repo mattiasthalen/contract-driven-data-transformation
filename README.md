@@ -2,8 +2,8 @@
 
 Contract-driven ingestion for the raw→staging boundary, built on [dlt](https://dlthub.com/).
 
-[![PyPI version](https://img.shields.io/pypi/v/das-cli.svg)](https://pypi.org/project/das-cli/)
-[![Python versions](https://img.shields.io/pypi/pyversions/das-cli.svg)](https://pypi.org/project/das-cli/)
+[![PyPI version](https://img.shields.io/pypi/v/das-layer.svg)](https://pypi.org/project/das-layer/)
+[![Python versions](https://img.shields.io/pypi/pyversions/das-layer.svg)](https://pypi.org/project/das-layer/)
 [![CI](https://github.com/mattiasthalen/das-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiasthalen/das-cli/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/mattiasthalen/das-cli.svg)](LICENSE)
 
@@ -48,7 +48,7 @@ ingest:
 ## Quickstart
 
 ```bash
-uv tool install das-cli
+uv tool install das-layer   # or: pip install das-layer / pipx install das-layer
 
 mkdir my-data && cd my-data
 das init
@@ -67,7 +67,7 @@ username / password into `_source.yml` and writes a matching `.env`
 block. The driver wheel is your responsibility:
 
 ```bash
-uv tool install das-cli --with oracledb       # or --with pyodbc
+uv tool install das-layer --with oracledb     # or --with pyodbc
 
 das source add finance \
   --type sql \
@@ -102,7 +102,7 @@ sheet to read. Use `inject: {col: sheet}` if you want the sheet name
 projected as a column (ADR-0023).
 
 ```bash
-uv tool install das-cli --with openpyxl
+uv tool install das-layer --with openpyxl
 
 das source add q1-exports \
   --type filesystem \
@@ -121,7 +121,7 @@ child elements. Namespaced documents are supported by declaring
 `namespaces` in the contract's `das.spec_ref`.
 
 ```bash
-uv tool install das-cli --with lxml
+uv tool install das-layer --with lxml
 
 das source add catalog \
   --type filesystem \
@@ -140,7 +140,7 @@ types up front (integer/number/string/date/timestamp), so you usually
 only need to set primary keys post-bootstrap.
 
 ```bash
-uv tool install das-cli --with pyqvd
+uv tool install das-layer --with pyqvd
 
 das source add finance \
   --type filesystem \
