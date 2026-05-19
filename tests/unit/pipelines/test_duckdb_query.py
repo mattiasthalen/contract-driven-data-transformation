@@ -9,7 +9,7 @@ from das_cli.pipelines.duckdb_query import project_column_sql
 
 
 def _prop(**kwargs: Any) -> OdcsProperty:
-    defaults = dict(
+    defaults: dict[str, Any] = dict(
         name="col",
         physicalName=None,
         logicalType="string",
@@ -22,19 +22,19 @@ def _prop(**kwargs: Any) -> OdcsProperty:
     return OdcsProperty(**defaults)
 
 
-def test_project_string_from_physical_name():
+def test_project_string_from_physical_name() -> None:
     p = _prop(name="ProductName", physicalName="ProductName", logicalType="string")
     sql = project_column_sql(p)
     assert sql == "CAST(_data->>'ProductName' AS VARCHAR) AS \"ProductName\""
 
 
-def test_project_integer():
+def test_project_integer() -> None:
     p = _prop(name="ProductId", physicalName="ProductId", logicalType="integer")
     sql = project_column_sql(p)
     assert sql == "CAST(_data->>'ProductId' AS BIGINT) AS \"ProductId\""
 
 
-def test_project_number_default_is_double():
+def test_project_number_default_is_double() -> None:
     p = _prop(name="Price", physicalName="Price", logicalType="number")
     sql = project_column_sql(p)
     assert sql == "CAST(_data->>'Price' AS DOUBLE) AS \"Price\""
