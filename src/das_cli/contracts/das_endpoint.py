@@ -127,7 +127,12 @@ def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
     return DasEndpoint(
         path=path,
         response_path="$.value",
-        pagination={"type": "json_link", "next_url_path": "@odata.nextLink"},
+        # The key name contains `@` and `.`, both JSONPath operators. Quote it
+        # so jsonpath_ng treats `@odata.nextLink` as a single literal field
+        # rather than `Child(Fields('@odata'), Fields('nextLink'))`. Without
+        # the quotes the paginator finds no next-page URL and extract stops
+        # after the first page. See issue #70.
+        pagination={"type": "json_link", "next_url_path": '"@odata.nextLink"'},
     )
 
 

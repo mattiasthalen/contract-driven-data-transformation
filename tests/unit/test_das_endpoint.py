@@ -107,8 +107,38 @@ def test_build_paginator_none_returns_single_page() -> None:
 def test_build_paginator_json_link_passes_kwargs() -> None:
     from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
-    p = build_paginator({"type": "json_link", "next_url_path": "@odata.nextLink"})
+    p = build_paginator({"type": "json_link", "next_url_path": '"@odata.nextLink"'})
     assert isinstance(p, JSONLinkPaginator)
+
+
+def test_synthesized_odata_paginator_extracts_next_link_from_response() -> None:
+    """End-to-end regression for issue #70.
+
+    The OData synthesizer's `next_url_path` must be a JSONPath that resolves to
+    the literal key `@odata.nextLink` in the response body. Plain `@odata.nextLink`
+    is parsed by jsonpath_ng as `Child(Fields('@odata'), Fields('nextLink'))`,
+    which never matches and silently truncates extraction to one page.
+    """
+    from unittest.mock import Mock
+
+    c = _contract(
+        "customers",
+        CustomProperty(
+            property="das.spec_ref",
+            value={"kind": "odata", "type": "Customer", "entity_set": "Customers"},
+        ),
+    )
+    ep = synthesize_odata_endpoint(c)
+    paginator = build_paginator(ep.pagination)
+
+    response = Mock()
+    response.json.return_value = {
+        "@odata.context": "https://example.com/$metadata#Customers",
+        "@odata.nextLink": "https://example.com/Customers?$skip=500",
+        "value": [{"id": 1}],
+    }
+    paginator.update_state(response)
+    assert paginator._next_reference == "https://example.com/Customers?$skip=500"
 
 
 def test_build_paginator_unknown_type_raises() -> None:
@@ -150,7 +180,7 @@ def test_synthesize_odata_uses_spec_ref_type() -> None:
     ep = synthesize_odata_endpoint(c)
     assert ep.path == "/Products"
     assert ep.response_path == "$.value"
-    assert ep.pagination == {"type": "json_link", "next_url_path": "@odata.nextLink"}
+    assert ep.pagination == {"type": "json_link", "next_url_path": '"@odata.nextLink"'}
 
 
 def test_synthesize_odata_falls_back_to_resource_name_when_no_spec_ref() -> None:
