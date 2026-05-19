@@ -63,3 +63,18 @@ def row_hash_sql(
         if p.name not in hash_exclude
     ]
     return f"md5(concat_ws(chr(31), {', '.join(fragments)})) AS _row_hash"
+
+
+_EXTRACTED_AT_EXPR = "to_timestamp(CAST(_dlt_load_id AS DOUBLE)) AT TIME ZONE 'UTC'"
+
+
+def extracted_at_sql() -> str:
+    """`_extracted_at` projection. `_dlt_load_id` is a top-level column on each
+    landing JSONL line (it is sibling to `_data`, not nested inside it).
+    """
+    return f"{_EXTRACTED_AT_EXPR} AS _extracted_at"
+
+
+def extracted_on_sql() -> str:
+    """`_extracted_on` projection (DATE of `_extracted_at`)."""
+    return f"CAST({_EXTRACTED_AT_EXPR} AS DATE) AS _extracted_on"

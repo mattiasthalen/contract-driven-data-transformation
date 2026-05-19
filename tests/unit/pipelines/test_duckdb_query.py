@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from das_cli.contracts.odcs import CustomProperty, OdcsProperty
-from das_cli.pipelines.duckdb_query import project_column_sql, row_hash_sql
+from das_cli.pipelines.duckdb_query import (
+    extracted_at_sql,
+    extracted_on_sql,
+    project_column_sql,
+    row_hash_sql,
+)
 
 
 def _prop(**kwargs: Any) -> OdcsProperty:
@@ -146,3 +151,19 @@ def test_row_hash_preserves_contract_order_not_alphabetical() -> None:
     ]
     sql = row_hash_sql(props, hash_exclude=set())
     assert sql.index("\"zeta\"") < sql.index("\"alpha\"")
+
+
+def test_extracted_at_reads_top_level_dlt_load_id() -> None:
+    sql = extracted_at_sql()
+    assert sql == (
+        "to_timestamp(CAST(_dlt_load_id AS DOUBLE)) "
+        "AT TIME ZONE 'UTC' AS _extracted_at"
+    )
+
+
+def test_extracted_on_casts_to_date() -> None:
+    sql = extracted_on_sql()
+    assert sql == (
+        "CAST(to_timestamp(CAST(_dlt_load_id AS DOUBLE)) "
+        "AT TIME ZONE 'UTC' AS DATE) AS _extracted_on"
+    )
