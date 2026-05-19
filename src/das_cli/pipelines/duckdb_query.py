@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from das_cli.contracts.odcs import OdcsProperty
+from das_cli.contracts.odcs import LogicalType, OdcsProperty
 
-_LOGICAL_TO_SQL_TYPE = {
+_LOGICAL_TO_SQL_TYPE: dict[LogicalType, str] = {
     "string": "VARCHAR",
     "integer": "BIGINT",
     "number": "DOUBLE",

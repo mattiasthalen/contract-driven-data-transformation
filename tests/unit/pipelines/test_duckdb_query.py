@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from das_cli.contracts.odcs import OdcsProperty
 from das_cli.pipelines.duckdb_query import project_column_sql
 
 
-def _prop(**kwargs):
+def _prop(**kwargs: Any) -> OdcsProperty:
     defaults = dict(
         name="col",
         physicalName=None,
