@@ -102,7 +102,7 @@ sheet to read. Use `inject: {col: sheet}` if you want the sheet name
 projected as a column (ADR-0023).
 
 ```bash
-uv tool install das-layer --with openpyxl
+uv tool install 'das-layer[excel]'
 
 das source add q1-exports \
   --type filesystem \
@@ -121,7 +121,7 @@ child elements. Namespaced documents are supported by declaring
 `namespaces` in the contract's `das.spec_ref`.
 
 ```bash
-uv tool install das-layer --with lxml
+uv tool install 'das-layer[xml]'
 
 das source add catalog \
   --type filesystem \
@@ -140,7 +140,7 @@ types up front (integer/number/string/date/timestamp), so you usually
 only need to set primary keys post-bootstrap.
 
 ```bash
-uv tool install das-layer --with pyqvd
+uv tool install 'das-layer[qvd]'
 
 das source add finance \
   --type filesystem \
