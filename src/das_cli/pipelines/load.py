@@ -7,11 +7,12 @@ The warehouse is dlt-driven; supported destinations are dispatched in
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import dlt
+import pyarrow as pa
 
 from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
@@ -46,6 +47,25 @@ if TYPE_CHECKING:
 # evolve is the only safe value given dlt's first-load behavior).
 # `columns` and `data_type` are user-configurable via das.yaml defaults.schema_contract.
 _TABLES_MODE = "evolve"
+
+
+def _append_constant_columns(
+    batch: pa.RecordBatch,
+    *,
+    loaded_at: datetime,
+    loaded_on: date,
+) -> pa.RecordBatch:
+    """Attach `_loaded_at` / `_loaded_on` as constant columns on each batch.
+
+    Kept outside SQL so the per-load constants don't ride on every row through
+    the DuckDB parameter list. See ADR-0028 §E.
+    """
+    n = batch.num_rows
+    at_col = pa.array([loaded_at] * n, type=pa.timestamp("us", tz="UTC"))
+    on_col = pa.array([loaded_on] * n, type=pa.date32())
+    arrays = [*batch.columns, at_col, on_col]
+    names = [*batch.schema.names, "_loaded_at", "_loaded_on"]
+    return pa.RecordBatch.from_arrays(arrays, names=names)
 
 
 def _build_destination(
