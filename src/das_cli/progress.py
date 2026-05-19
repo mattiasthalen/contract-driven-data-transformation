@@ -165,6 +165,27 @@ class ProgressHandle:
             self._renderer.fail(name, n, exc)
             raise
 
+    def advance(self, name: str, n: int) -> None:
+        """Advance progress by ``n`` rows. Starts the renderer on first call per
+        ``name``; subsequent calls tick with the cumulative count. Used by the
+        DuckDB load path where rows arrive in Arrow batches rather than one at a
+        time. See ADR-0028.
+        """
+        counters = self.__dict__.setdefault("_advance_counters", {})
+        if name not in counters:
+            self._renderer.start(name)
+            counters[name] = 0
+        counters[name] += n
+        self._renderer.tick(name, counters[name])
+
+    def done_after_advance(self, name: str) -> None:
+        """Finalise a resource that was tracked with ``advance``. No-op for
+        resources tracked via ``wrap``.
+        """
+        counters = self.__dict__.get("_advance_counters") or {}
+        if name in counters:
+            self._renderer.done(name, counters[name])
+
     def fail(self, name: str, exc: BaseException) -> None:
         """Mark a resource failed without iterating (for caller-driven failures)."""
         self._renderer.fail(name, 0, exc)

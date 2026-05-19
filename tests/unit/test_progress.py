@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
-from das_cli.progress import progress, resolve_mode
+from das_cli.progress import ProgressHandle, progress, resolve_mode
 
 
 def test_quiet_wins_over_verbose() -> None:
@@ -127,3 +128,44 @@ def test_rich_propagates_exceptions() -> None:
 
     with pytest.raises(RuntimeError, match="nope"), progress(["a"], mode="rich") as h:
         list(h.wrap("a", boom()))
+
+
+class _FakeRenderer:
+    def __init__(self) -> None:
+        self.events: list[tuple[Any, ...]] = []
+
+    def start(self, name: str) -> None:
+        self.events.append(("start", name))
+
+    def tick(self, name: str, n: int) -> None:
+        self.events.append(("tick", name, n))
+
+    def done(self, name: str, n: int) -> None:
+        self.events.append(("done", name, n))
+
+    def fail(self, name: str, n: int, exc: BaseException) -> None:
+        self.events.append(("fail", name, n))
+
+    def close(self) -> None:
+        self.events.append(("close",))
+
+
+def test_advance_starts_then_ticks_with_cumulative_count() -> None:
+    r = _FakeRenderer()
+    h = ProgressHandle(_renderer=r)
+    h.advance("products", 100)
+    h.advance("products", 50)
+    assert r.events == [
+        ("start", "products"),
+        ("tick", "products", 100),
+        ("tick", "products", 150),
+    ]
+
+
+def test_advance_then_done_emits_total() -> None:
+    r = _FakeRenderer()
+    h = ProgressHandle(_renderer=r)
+    h.advance("products", 100)
+    h.advance("products", 50)
+    h.done_after_advance("products")
+    assert r.events[-1] == ("done", "products", 150)
