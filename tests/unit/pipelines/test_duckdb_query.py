@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from das_cli.contracts.odcs import CustomProperty, OdcsProperty
-from das_cli.pipelines.duckdb_query import project_column_sql
+from das_cli.pipelines.duckdb_query import project_column_sql, row_hash_sql
 
 
 def _prop(**kwargs: Any) -> OdcsProperty:
@@ -110,3 +110,39 @@ def test_project_number_with_double_physicaltype_stays_double() -> None:
     )
     sql = project_column_sql(p)
     assert sql == "CAST(_data->>'Ratio' AS DOUBLE) AS \"Ratio\""
+
+
+def test_row_hash_includes_all_contract_columns() -> None:
+    props = [
+        _prop(name="ProductId", logicalType="integer"),
+        _prop(name="Name", logicalType="string"),
+    ]
+    sql = row_hash_sql(props, hash_exclude=set())
+    expected = (
+        "md5(concat_ws(chr(31), "
+        "coalesce(CAST(\"ProductId\" AS VARCHAR), chr(30)), "
+        "coalesce(CAST(\"Name\" AS VARCHAR), chr(30))"
+        ")) AS _row_hash"
+    )
+    assert sql == expected
+
+
+def test_row_hash_honours_hash_exclude() -> None:
+    props = [
+        _prop(name="ProductId", logicalType="integer"),
+        _prop(name="UpdatedAt", logicalType="timestamp"),
+        _prop(name="Name", logicalType="string"),
+    ]
+    sql = row_hash_sql(props, hash_exclude={"UpdatedAt"})
+    assert "\"UpdatedAt\"" not in sql
+    assert "\"ProductId\"" in sql
+    assert "\"Name\"" in sql
+
+
+def test_row_hash_preserves_contract_order_not_alphabetical() -> None:
+    props = [
+        _prop(name="zeta", logicalType="string"),
+        _prop(name="alpha", logicalType="string"),
+    ]
+    sql = row_hash_sql(props, hash_exclude=set())
+    assert sql.index("\"zeta\"") < sql.index("\"alpha\"")

@@ -43,3 +43,23 @@ def project_column_sql(prop: OdcsProperty) -> str:
     final_arrow = "->" if is_json else "->>"
     expr += f"{final_arrow}'{segments[-1]}'"
     return f'CAST({expr} AS {sql_type}) AS "{prop.name}"'
+
+
+def row_hash_sql(
+    properties: list[OdcsProperty],
+    *,
+    hash_exclude: set[str],
+) -> str:
+    """Build the SQL fragment that computes _row_hash for one projected row.
+
+    Uses ASCII control bytes via chr(): chr(31) (Unit Separator) joins columns,
+    chr(30) (Record Separator) represents NULL. These characters cannot appear in
+    text values from JSON sources, so collisions between distinct rows are
+    impossible by construction. See ADR-0028 §C.
+    """
+    fragments = [
+        f'coalesce(CAST("{p.name}" AS VARCHAR), chr(30))'
+        for p in properties
+        if p.name not in hash_exclude
+    ]
+    return f"md5(concat_ws(chr(31), {', '.join(fragments)})) AS _row_hash"
