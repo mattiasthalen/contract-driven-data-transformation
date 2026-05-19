@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
-from das_cli.contracts.odcs import CustomProperty, OdcsProperty
+from das_cli.contracts.loader import LoadedContract
+from das_cli.contracts.odcs import CustomProperty, OdcsContract, OdcsProperty, OdcsSchema
 from das_cli.pipelines.duckdb_query import (
+    build_query,
     extracted_at_sql,
     extracted_on_sql,
     project_column_sql,
@@ -167,3 +170,108 @@ def test_extracted_on_casts_to_date() -> None:
         "CAST(to_timestamp(CAST(_dlt_load_id AS DOUBLE)) "
         "AT TIME ZONE 'UTC' AS DATE) AS _extracted_on"
     )
+
+
+def _contract(
+    properties: list[OdcsProperty],
+    *,
+    hash_exclude: list[str] | None = None,
+    physical_table: str | None = None,
+) -> OdcsContract:
+    schema = OdcsSchema(
+        name="products",
+        physicalName=physical_table,
+        properties=properties,
+    )
+    return OdcsContract(
+        apiVersion="v3.0.2",
+        kind="DataContract",
+        id="x.products",
+        name="products",
+        version="1.0.0",
+        status="active",
+        schema=[schema],
+        customProperties=(
+            [CustomProperty(property="das.hash_exclude", value=hash_exclude or [])]
+            if hash_exclude is not None else []
+        ),
+    )
+
+
+def _lc(contract: OdcsContract, resource_name: str = "products") -> LoadedContract:
+    return LoadedContract(
+        path=Path("/tmp/x.yaml"), resource_name=resource_name, contract=contract,
+    )
+
+
+def test_build_query_returns_jsonl_glob_and_delta_url() -> None:
+    props = [
+        _prop(name="ProductId", logicalType="integer", primaryKey=True, required=True),
+        _prop(name="Name", logicalType="string", required=True),
+    ]
+    contract = _contract(props, physical_table="products")
+    loaded = _lc(contract)
+
+    result = build_query(
+        contract=loaded,
+        landing_root="/tmp/landing",
+        source="x",
+        resource="products",
+        hash_exclude=set(),
+        bucket_url="/tmp/delta",
+        dataset="das_x",
+        primary_key=["ProductId"],
+    )
+
+    assert result.jsonl_glob == "/tmp/landing/x/products/**/*.jsonl.gz"
+    assert result.delta_url == "/tmp/delta/das_x/products"
+    assert "read_json" in result.sql_first_load
+    assert "delta_scan" not in result.sql_first_load
+    assert "delta_scan" in result.sql_incremental
+
+
+def test_build_query_first_load_has_no_anti_join_cte() -> None:
+    props = [
+        _prop(name="ProductId", logicalType="integer", primaryKey=True, required=True),
+        _prop(name="Name", logicalType="string"),
+    ]
+    loaded = _lc(_contract(props, physical_table="products"))
+    r = build_query(
+        contract=loaded, landing_root="/tmp/landing", source="x", resource="products",
+        hash_exclude=set(), bucket_url="/tmp/delta", dataset="das_x",
+        primary_key=["ProductId"],
+    )
+    assert "LEFT JOIN" not in r.sql_first_load
+    assert "prior" not in r.sql_first_load
+
+
+def test_build_query_incremental_dedupes_by_pk() -> None:
+    props = [
+        _prop(name="ProductId", logicalType="integer", primaryKey=True, required=True),
+        _prop(name="Name", logicalType="string"),
+    ]
+    loaded = _lc(_contract(props, physical_table="products"))
+    r = build_query(
+        contract=loaded, landing_root="/tmp/landing", source="x", resource="products",
+        hash_exclude=set(), bucket_url="/tmp/delta", dataset="das_x",
+        primary_key=["ProductId"],
+    )
+    assert "ROW_NUMBER() OVER" in r.sql_incremental
+    assert "PARTITION BY \"ProductId\"" in r.sql_incremental
+    assert "IS DISTINCT FROM" in r.sql_incremental
+
+
+def test_build_query_composite_primary_key() -> None:
+    props = [
+        _prop(name="A", logicalType="integer", primaryKey=True, required=True),
+        _prop(name="B", logicalType="string", primaryKey=True, required=True),
+        _prop(name="V", logicalType="string"),
+    ]
+    loaded = _lc(_contract(props, physical_table="t"), resource_name="t")
+    r = build_query(
+        contract=loaded, landing_root="/tmp/landing", source="x", resource="t",
+        hash_exclude=set(), bucket_url="/tmp/delta", dataset="das_x",
+        primary_key=["A", "B"],
+    )
+    assert "PARTITION BY \"A\", \"B\"" in r.sql_incremental
+    assert "USING (\"A\", \"B\")" in r.sql_incremental
