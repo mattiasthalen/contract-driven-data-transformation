@@ -2,8 +2,8 @@
 
 Contract-driven ingestion for the raw→staging boundary, built on [dlt](https://dlthub.com/).
 
-[![PyPI version](https://img.shields.io/pypi/v/das-layer.svg)](https://pypi.org/project/das-layer/)
-[![Python versions](https://img.shields.io/pypi/pyversions/das-layer.svg)](https://pypi.org/project/das-layer/)
+[![PyPI version](https://img.shields.io/pypi/v/das-layer.svg?v=2)](https://pypi.org/project/das-layer/)
+[![Python versions](https://img.shields.io/pypi/pyversions/das-layer.svg?v=2)](https://pypi.org/project/das-layer/)
 [![CI](https://github.com/mattiasthalen/das-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiasthalen/das-cli/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/mattiasthalen/das-cli.svg)](LICENSE)
 
