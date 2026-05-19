@@ -450,3 +450,22 @@ def test_open_sql_client_noop_when_azure_is_none() -> None:
         assert c is fake_client
 
     assert fake_client.execute_sql.call_count == 0
+
+
+def test_open_duckdb_for_load_local_bucket_no_secret() -> None:
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+    # bucket_url=None / non-Fabric → no secret install attempted; connection works.
+    with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
+        assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_open_duckdb_for_load_loads_delta_and_azure_extensions() -> None:
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+    with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
+        rows = conn.execute(
+            "SELECT extension_name FROM duckdb_extensions() "
+            "WHERE extension_name IN ('azure', 'delta') AND loaded = true"
+        ).fetchall()
+    loaded = {r[0] for r in rows}
+    assert "delta" in loaded
+    assert "azure" in loaded

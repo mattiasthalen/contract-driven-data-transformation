@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
+import duckdb
 from dlt.common.configuration.specs import (
     AzureCredentials as DltAzureCredentials,
 )
@@ -316,6 +317,32 @@ def open_sql_client(
         if bucket_url and azure and is_fabric_url(bucket_url):
             _install_fabric_duckdb_secret(client, bucket_url=bucket_url, azure=azure)
         yield client
+
+
+@contextlib.contextmanager
+def _open_duckdb_for_load(
+    *,
+    bucket_url: str | None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+) -> Iterator[duckdb.DuckDBPyConnection]:
+    """Open an ephemeral DuckDB connection for the vectorized P2 load path.
+
+    Distinct from open_sql_client (ADR-0021), which wraps the dlt pipeline's
+    own client. This helper is used only during load-time projection — never
+    for destination-managed reads. See ADR-0029.
+    """
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute("INSTALL azure")
+        conn.execute("LOAD azure")
+        conn.execute("INSTALL delta")
+        conn.execute("LOAD delta")
+        if bucket_url and azure and is_fabric_url(bucket_url):
+            token = acquire_storage_bearer_token(azure)
+            conn.execute(_build_fabric_secret_sql(bucket_url=bucket_url, token=token))
+        yield conn
+    finally:
+        conn.close()
 
 
 def _adlfs_storage_options(
