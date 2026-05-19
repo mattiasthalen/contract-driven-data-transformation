@@ -12,12 +12,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import dlt
+import duckdb
 import pyarrow as pa
 
 from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.loader import LoadedContract, discover_sources, load_source_contracts
 from das_cli.dlt_glue.azure_credentials import (
+    _open_duckdb_for_load,
     build_adlfs_kwargs,
     build_deltalake_storage_options,
     build_dlt_azure_credentials,
@@ -35,6 +37,7 @@ from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
     load_latest_hash,
 )
+from das_cli.pipelines.duckdb_query import build_query
 from das_cli.pipelines.row_hash import compute_row_hash
 from das_cli.progress import ProgressHandle
 
@@ -314,6 +317,91 @@ def _build_load_resource_python(
         yield from stream
 
     return _gen
+
+
+def _build_load_resource_duckdb(
+    contract: LoadedContract,
+    *,
+    landing: LandingConfig,
+    source: str,
+    resource: str,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    dataset: str,
+    schema_contract: dict[str, str],
+    progress_handle: ProgressHandle | None,
+    bucket_url: str,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+) -> Any:
+    """Vectorized P2 load path. See ADR-0028.
+
+    Returns a `@dlt.resource` whose body opens an ephemeral DuckDB connection,
+    runs a single SQL query that projects + hashes + anti-joins, and yields
+    pyarrow RecordBatch objects to dlt.
+    """
+    cols = build_dlt_columns(contract.contract)
+    table_name = contract.contract.primary_schema.physicalName or contract.resource_name
+
+    query = build_query(
+        contract=contract,
+        landing_root=landing.bucket_url,
+        source=source,
+        resource=resource,
+        hash_exclude=hash_exclude,
+        bucket_url=bucket_url,
+        dataset=dataset,
+        primary_key=primary_key,
+    )
+
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
+        name=table_name,
+        write_disposition="append",
+        primary_key=primary_key,
+        columns=cols,
+        schema_contract=schema_contract,
+        table_format="delta",
+    )
+    def _gen() -> Iterator[pa.RecordBatch]:
+        pkg = dlt.current.load_package_state()
+        loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
+        loaded_on = loaded_at.date()
+
+        with _open_duckdb_for_load(bucket_url=bucket_url, azure=azure) as conn:
+            try:
+                reader = conn.execute(
+                    query.sql_incremental, [query.jsonl_glob, query.delta_url]
+                ).fetch_record_batch(rows_per_batch=64_000)
+            except duckdb.IOException as exc:
+                if _is_delta_table_not_found(exc):
+                    reader = conn.execute(
+                        query.sql_first_load, [query.jsonl_glob]
+                    ).fetch_record_batch(rows_per_batch=64_000)
+                else:
+                    raise
+
+            for batch in reader:
+                batch = _append_constant_columns(
+                    batch, loaded_at=loaded_at, loaded_on=loaded_on
+                )
+                if progress_handle is not None:
+                    progress_handle.advance(table_name, batch.num_rows)
+                yield batch
+
+        if progress_handle is not None:
+            progress_handle.done_after_advance(table_name)
+
+    return _gen
+
+
+def _is_delta_table_not_found(exc: BaseException) -> bool:
+    """Heuristic for `delta_scan('<url>')` raising on a missing table.
+
+    DuckDB surfaces this through duckdb.IOException with a message that varies
+    by version but reliably contains the phrase "_delta_log" or "not a Delta
+    table". Keep this narrow — we don't want to swallow real I/O errors.
+    """
+    msg = str(exc).lower()
+    return "_delta_log" in msg or "not a delta table" in msg or "no such file" in msg
 
 
 def run_load(
