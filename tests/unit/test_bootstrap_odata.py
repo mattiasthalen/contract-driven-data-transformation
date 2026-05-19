@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from das_cli.bootstrap.odata import bootstrap_odata_contracts
+from das_cli.contracts.loader import LoadedContract
 
 
 @pytest.fixture
@@ -250,7 +251,7 @@ def variable_decimal_xml(fixtures_dir: Path) -> str:
     return (fixtures_dir / "sample_odata_metadata_variable_decimal.xml").read_text()
 
 
-def _decimal_props(contracts, resource: str) -> dict[str, str | None]:
+def _decimal_props(contracts: list[LoadedContract], resource: str) -> dict[str, str | None]:
     """Return {property_name: physicalType} for the decimal-bearing entity."""
     target = next(c for c in contracts if c.resource_name == resource)
     return {
