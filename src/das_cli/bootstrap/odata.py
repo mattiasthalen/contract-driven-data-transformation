@@ -60,11 +60,8 @@ def _logical_for(
     edm_type: str, *, precision: str | None, scale: str | None
 ) -> tuple[str, str | None]:
     if edm_type == "Edm.Decimal":
-        # See ADR-0027. Honor the source's (P, S) only when both parse as
-        # integers satisfying the OData CSDL constraint P >= 1 and 0 <= S <= P.
-        # Everything else (Scale="Variable", missing attrs, nonsense values)
-        # falls back to _MAX_DECIMAL so downstream freeze-mode loads do not
-        # truncate real data.
+        # See ADR-0027: honor (P,S) only when both satisfy OData CSDL
+        # constraints; otherwise fall back to _MAX_DECIMAL.
         p = _parse_int(precision)
         s = _parse_int(scale)
         if p is not None and s is not None and p >= 1 and 0 <= s <= p:
