@@ -40,7 +40,7 @@ def test_full_endpoint_round_trip() -> None:
         "method": "GET",
         "path": "/Customers",
         "response_path": "$.value",
-        "pagination": {"type": "json_link", "next_url_path": "@odata.nextLink"},
+        "pagination": {"type": "json_link", "next_url_path": '"@odata.nextLink"'},
         "query_params": {"api-version": "v1"},
         "headers": {"X-Tenant-Id": "foo"},
     }
@@ -107,8 +107,67 @@ def test_build_paginator_none_returns_single_page() -> None:
 def test_build_paginator_json_link_passes_kwargs() -> None:
     from dlt.sources.helpers.rest_client.paginators import JSONLinkPaginator
 
-    p = build_paginator({"type": "json_link", "next_url_path": "@odata.nextLink"})
+    p = build_paginator({"type": "json_link", "next_url_path": '"@odata.nextLink"'})
     assert isinstance(p, JSONLinkPaginator)
+
+
+def test_build_paginator_json_link_extracts_odata_next_link() -> None:
+    """Behavioral test: paginator built from the synthesized OData pagination
+    config must extract `@odata.nextLink` from a real OData-shape response.
+
+    Regression: jsonpath_ng treats the unquoted `@odata.nextLink` as
+    Child(Fields('@odata'), Fields('nextLink')) and finds nothing on
+    a flat key `"@odata.nextLink"`. See issue #70.
+    """
+    from unittest.mock import MagicMock
+
+    # Build paginator the same way the source factory does.
+    c = _contract(
+        "customers",
+        CustomProperty(
+            property="das.spec_ref",
+            value={"kind": "odata", "type": "Customer", "entity_set": "Customers"},
+        ),
+    )
+    ep = synthesize_odata_endpoint(c)
+    paginator = build_paginator(ep.pagination)
+
+    # Real OData server response shape.
+    odata_response = {
+        "@odata.context": "https://demo/$metadata#Customers",
+        "@odata.nextLink": "https://demo/Customers?$skip=500",
+        "value": [{"id": i} for i in range(500)],
+    }
+    resp = MagicMock()
+    resp.json.return_value = odata_response
+
+    paginator.update_state(resp, data=odata_response["value"])
+    assert paginator.has_next_page is True
+    assert paginator._next_reference == "https://demo/Customers?$skip=500"
+
+
+def test_build_paginator_json_link_stops_when_no_next_link() -> None:
+    """Last page: server omits `@odata.nextLink`; paginator must halt."""
+    from unittest.mock import MagicMock
+
+    c = _contract(
+        "customers",
+        CustomProperty(
+            property="das.spec_ref",
+            value={"kind": "odata", "type": "Customer", "entity_set": "Customers"},
+        ),
+    )
+    paginator = build_paginator(synthesize_odata_endpoint(c).pagination)
+
+    last_page = {
+        "@odata.context": "https://demo/$metadata#Customers",
+        "value": [{"id": 1}],
+    }
+    resp = MagicMock()
+    resp.json.return_value = last_page
+
+    paginator.update_state(resp, data=last_page["value"])
+    assert paginator.has_next_page is False
 
 
 def test_build_paginator_unknown_type_raises() -> None:
@@ -150,7 +209,9 @@ def test_synthesize_odata_uses_spec_ref_type() -> None:
     ep = synthesize_odata_endpoint(c)
     assert ep.path == "/Products"
     assert ep.response_path == "$.value"
-    assert ep.pagination == {"type": "json_link", "next_url_path": "@odata.nextLink"}
+    # See issue #70: jsonpath_ng requires the dotted key to be quoted so it's
+    # treated as a single field name, not a nested path.
+    assert ep.pagination == {"type": "json_link", "next_url_path": '"@odata.nextLink"'}
 
 
 def test_synthesize_odata_falls_back_to_resource_name_when_no_spec_ref() -> None:

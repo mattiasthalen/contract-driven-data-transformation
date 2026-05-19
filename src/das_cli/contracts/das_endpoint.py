@@ -103,6 +103,13 @@ def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
 
     Other endpoint fields are unchanged: OData's `$.value` envelope and the
     JSON-link paginator on `@odata.nextLink`.
+
+    The next-link key is wrapped in double quotes so `jsonpath_ng` parses
+    it as a single literal field name. Without the quotes the `.` is
+    treated as a child-path separator (`Child(Fields('@odata'),
+    Fields('nextLink'))`), which never matches the flat top-level key
+    OData servers emit, causing paginated extracts to stop after the
+    first page. See issue #70.
     """
     # Local import preserves the one-way bootstrap → contracts package convention.
     # `naming.py` happens to be a leaf today (imports only `re`), so a top-level
@@ -127,7 +134,7 @@ def synthesize_odata_endpoint(contract: LoadedContract) -> DasEndpoint:
     return DasEndpoint(
         path=path,
         response_path="$.value",
-        pagination={"type": "json_link", "next_url_path": "@odata.nextLink"},
+        pagination={"type": "json_link", "next_url_path": '"@odata.nextLink"'},
     )
 
 
