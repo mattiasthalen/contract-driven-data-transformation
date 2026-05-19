@@ -608,8 +608,7 @@ wheels = [
 ]
 
 [[package]]
-name = "das-cli"
-version = "0.1.0"
+name = "das-layer"
 source = { editable = "." }
 dependencies = [
     { name = "dlt", extra = ["az", "deltalake", "duckdb", "ducklake", "filesystem", "parquet", "sql-database"] },
@@ -670,7 +669,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "typer", specifier = ">=0.12" },
 ]
-provides-extras = ["excel", "xml", "qvd"]
+provides-extras = ["excel", "qvd", "xml"]
 
 [package.metadata.requires-dev]
 dev = [
