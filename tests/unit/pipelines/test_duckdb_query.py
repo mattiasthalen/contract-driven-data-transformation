@@ -77,3 +77,36 @@ def test_project_nested_path_to_json_keeps_arrow_subtree() -> None:
     )
     sql = project_column_sql(p)
     assert sql == "CAST(_data->'Meta'->'Tags' AS JSON) AS \"Tags\""
+
+
+def test_project_decimal_with_precision_and_scale() -> None:
+    p = _prop(
+        name="UnitPrice",
+        physicalName="UnitPrice",
+        logicalType="number",
+        physicalType="decimal(18,4)",
+    )
+    sql = project_column_sql(p)
+    assert sql == "CAST(_data->>'UnitPrice' AS DECIMAL(18,4)) AS \"UnitPrice\""
+
+
+def test_project_decimal_adr_0027_fallback() -> None:
+    p = _prop(
+        name="Amount",
+        physicalName="Amount",
+        logicalType="number",
+        physicalType="decimal(38,9)",
+    )
+    sql = project_column_sql(p)
+    assert sql == "CAST(_data->>'Amount' AS DECIMAL(38,9)) AS \"Amount\""
+
+
+def test_project_number_with_double_physicaltype_stays_double() -> None:
+    p = _prop(
+        name="Ratio",
+        physicalName="Ratio",
+        logicalType="number",
+        physicalType="double",
+    )
+    sql = project_column_sql(p)
+    assert sql == "CAST(_data->>'Ratio' AS DOUBLE) AS \"Ratio\""
