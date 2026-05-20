@@ -343,6 +343,10 @@ def _open_duckdb_for_load(
         conn.execute("LOAD azure")
         conn.execute("INSTALL delta")
         conn.execute("LOAD delta")
+        # The Azure SDK's "default" HTTP transport fails TLS against OneLake
+        # ("Fail to get a new connection ... Problem with the SSL CA cert");
+        # the "curl" transport uses libcurl + the system CA store. See ADR-0028.
+        conn.execute("SET azure_transport_option_type = 'curl'")
         secret_urls: list[str] = []
         for url in (bucket_url, landing_url):
             if url and is_fabric_url(url) and url not in secret_urls:

@@ -473,6 +473,19 @@ def test_open_duckdb_for_load_loads_delta_and_azure_extensions() -> None:
     assert "azure" in loaded
 
 
+def test_open_duckdb_for_load_uses_curl_transport() -> None:
+    """The Azure SDK's 'default' HTTP transport fails TLS to OneLake
+    ("Problem with the SSL CA cert"); the 'curl' transport uses libcurl and
+    the system CA store, which works. See ADR-0028."""
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
+        value = conn.execute(
+            "SELECT value FROM duckdb_settings() WHERE name = 'azure_transport_option_type'"
+        ).fetchone()[0]
+    assert value == "curl"
+
+
 def test_open_duckdb_for_load_installs_secrets_for_target_and_landing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
