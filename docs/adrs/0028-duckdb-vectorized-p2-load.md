@@ -95,8 +95,19 @@ the existing Python loop (`_build_load_resource_python`). They are unchanged.
 
 **Negative:**
 
-- Row-hash bytes change. First incremental run after the upgrade replays
-  every PK's latest row once. Documented in release notes.
+- Row-hash bytes change (canonical-JSON-md5 → SQL-side
+  `md5(concat_ws(chr(31), …))`). **On the first incremental `das load
+  <source>` after upgrading, every primary key's latest row is re-appended
+  once on the `delta` destination** — behaviourally identical to adding a
+  column to every contract on the same day. Subsequent loads return to
+  no-op behaviour. For a 10M-row resource the I/O cost is roughly one
+  `--full` reload (which most operators run periodically anyway). The
+  `duckdb` and `ducklake` destinations are unaffected — they stay on the
+  Python path and the original hash algorithm. To trigger the replay
+  deliberately at a known time, run an incremental `das load <source>`
+  against the upgraded build. ADR-0026 release notes are auto-generated
+  from PR titles; the upgrading PR's title carries the `feat(load):`
+  prefix and operators are pointed back to this ADR from the release body.
 - The DuckDB path depends on three dlt-internal surfaces:
   - `dlt.common.normalizers.naming.snake_case.NamingConvention` — used to
     map on-disk snake_case PK names (e.g. `product_id`) back to contract
