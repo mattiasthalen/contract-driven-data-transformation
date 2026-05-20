@@ -454,6 +454,7 @@ def test_open_sql_client_noop_when_azure_is_none() -> None:
 
 def test_open_duckdb_for_load_local_bucket_no_secret() -> None:
     from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
     # bucket_url=None / non-Fabric → no secret install attempted; connection works.
     with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
         assert conn.execute("SELECT 1").fetchone() == (1,)
@@ -461,6 +462,7 @@ def test_open_duckdb_for_load_local_bucket_no_secret() -> None:
 
 def test_open_duckdb_for_load_loads_delta_and_azure_extensions() -> None:
     from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
     with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
         rows = conn.execute(
             "SELECT extension_name FROM duckdb_extensions() "

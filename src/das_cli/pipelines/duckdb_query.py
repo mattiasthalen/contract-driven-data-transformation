@@ -135,9 +135,7 @@ def build_query(
     pk_prior_select = ", ".join(
         f'"{_NAMING.normalize_identifier(c)}" AS "{c}"' for c in primary_key
     )
-    pk_prior_partition = ", ".join(
-        f'"{_NAMING.normalize_identifier(c)}"' for c in primary_key
-    )
+    pk_prior_partition = ", ".join(f'"{_NAMING.normalize_identifier(c)}"' for c in primary_key)
     select_block = ",\n    ".join(projections)
 
     projected_cte = (

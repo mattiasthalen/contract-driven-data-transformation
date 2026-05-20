@@ -128,8 +128,8 @@ def test_row_hash_includes_all_contract_columns() -> None:
     sql = row_hash_sql(props, hash_exclude=set())
     expected = (
         "md5(concat_ws(chr(31), "
-        "coalesce(CAST(\"ProductId\" AS VARCHAR), chr(30)), "
-        "coalesce(CAST(\"Name\" AS VARCHAR), chr(30))"
+        'coalesce(CAST("ProductId" AS VARCHAR), chr(30)), '
+        'coalesce(CAST("Name" AS VARCHAR), chr(30))'
         ")) AS _row_hash"
     )
     assert sql == expected
@@ -142,9 +142,9 @@ def test_row_hash_honours_hash_exclude() -> None:
         _prop(name="Name", logicalType="string"),
     ]
     sql = row_hash_sql(props, hash_exclude={"UpdatedAt"})
-    assert "\"UpdatedAt\"" not in sql
-    assert "\"ProductId\"" in sql
-    assert "\"Name\"" in sql
+    assert '"UpdatedAt"' not in sql
+    assert '"ProductId"' in sql
+    assert '"Name"' in sql
 
 
 def test_row_hash_preserves_contract_order_not_alphabetical() -> None:
@@ -153,7 +153,7 @@ def test_row_hash_preserves_contract_order_not_alphabetical() -> None:
         _prop(name="alpha", logicalType="string"),
     ]
     sql = row_hash_sql(props, hash_exclude=set())
-    assert sql.index("\"zeta\"") < sql.index("\"alpha\"")
+    assert sql.index('"zeta"') < sql.index('"alpha"')
 
 
 def test_extracted_at_reads_top_level_dlt_load_id() -> None:
@@ -163,9 +163,7 @@ def test_extracted_at_reads_top_level_dlt_load_id() -> None:
 
 def test_extracted_on_casts_to_date() -> None:
     sql = extracted_on_sql()
-    assert sql == (
-        "CAST(to_timestamp(CAST(_dlt_load_id AS DOUBLE)) AS DATE) AS _extracted_on"
-    )
+    assert sql == ("CAST(to_timestamp(CAST(_dlt_load_id AS DOUBLE)) AS DATE) AS _extracted_on")
 
 
 def _contract(
@@ -189,14 +187,17 @@ def _contract(
         schema=[schema],
         customProperties=(
             [CustomProperty(property="das.hash_exclude", value=hash_exclude or [])]
-            if hash_exclude is not None else []
+            if hash_exclude is not None
+            else []
         ),
     )
 
 
 def _lc(contract: OdcsContract, resource_name: str = "products") -> LoadedContract:
     return LoadedContract(
-        path=Path("/tmp/x.yaml"), resource_name=resource_name, contract=contract,
+        path=Path("/tmp/x.yaml"),
+        resource_name=resource_name,
+        contract=contract,
     )
 
 
@@ -233,8 +234,13 @@ def test_build_query_first_load_has_no_anti_join_cte() -> None:
     ]
     loaded = _lc(_contract(props, physical_table="products"))
     r = build_query(
-        contract=loaded, landing_root="/tmp/landing", source="x", resource="products",
-        hash_exclude=set(), bucket_url="/tmp/delta", dataset="das_x",
+        contract=loaded,
+        landing_root="/tmp/landing",
+        source="x",
+        resource="products",
+        hash_exclude=set(),
+        bucket_url="/tmp/delta",
+        dataset="das_x",
         primary_key=["ProductId"],
     )
     assert "LEFT JOIN" not in r.sql_first_load
@@ -248,12 +254,17 @@ def test_build_query_incremental_dedupes_by_pk() -> None:
     ]
     loaded = _lc(_contract(props, physical_table="products"))
     r = build_query(
-        contract=loaded, landing_root="/tmp/landing", source="x", resource="products",
-        hash_exclude=set(), bucket_url="/tmp/delta", dataset="das_x",
+        contract=loaded,
+        landing_root="/tmp/landing",
+        source="x",
+        resource="products",
+        hash_exclude=set(),
+        bucket_url="/tmp/delta",
+        dataset="das_x",
         primary_key=["ProductId"],
     )
     assert "ROW_NUMBER() OVER" in r.sql_incremental
-    assert "PARTITION BY \"ProductId\"" in r.sql_incremental
+    assert 'PARTITION BY "ProductId"' in r.sql_incremental
     assert "IS DISTINCT FROM" in r.sql_incremental
 
 
@@ -265,9 +276,14 @@ def test_build_query_composite_primary_key() -> None:
     ]
     loaded = _lc(_contract(props, physical_table="t"), resource_name="t")
     r = build_query(
-        contract=loaded, landing_root="/tmp/landing", source="x", resource="t",
-        hash_exclude=set(), bucket_url="/tmp/delta", dataset="das_x",
+        contract=loaded,
+        landing_root="/tmp/landing",
+        source="x",
+        resource="t",
+        hash_exclude=set(),
+        bucket_url="/tmp/delta",
+        dataset="das_x",
         primary_key=["A", "B"],
     )
-    assert "PARTITION BY \"A\", \"B\"" in r.sql_incremental
-    assert "USING (\"A\", \"B\")" in r.sql_incremental
+    assert 'PARTITION BY "A", "B"' in r.sql_incremental
+    assert 'USING ("A", "B")' in r.sql_incremental

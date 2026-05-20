@@ -214,12 +214,7 @@ def _build_load_resource(
     Dispatches between the vectorized DuckDB path (delta destination,
     incremental loads with PK) and the original Python loop. See ADR-0028.
     """
-    if (
-        table_format == "delta"
-        and primary_key
-        and not full
-        and bucket_url is not None
-    ):
+    if table_format == "delta" and primary_key and not full and bucket_url is not None:
         return _build_load_resource_duckdb(
             contract,
             landing=landing,
@@ -416,16 +411,14 @@ def _build_load_resource_duckdb(
                 ).to_arrow_reader(batch_size=64_000)
             except duckdb.IOException as exc:
                 if _is_delta_table_not_found(exc):
-                    reader = conn.execute(
-                        query.sql_first_load, [query.jsonl_glob]
-                    ).to_arrow_reader(batch_size=64_000)
+                    reader = conn.execute(query.sql_first_load, [query.jsonl_glob]).to_arrow_reader(
+                        batch_size=64_000
+                    )
                 else:
                     raise
 
             for batch in reader:
-                batch = _append_constant_columns(
-                    batch, loaded_at=loaded_at, loaded_on=loaded_on
-                )
+                batch = _append_constant_columns(batch, loaded_at=loaded_at, loaded_on=loaded_on)
                 batch = _append_dlt_metadata_columns(batch, load_id=pkg["load_id"])
                 if progress_handle is not None:
                     progress_handle.advance(table_name, batch.num_rows)

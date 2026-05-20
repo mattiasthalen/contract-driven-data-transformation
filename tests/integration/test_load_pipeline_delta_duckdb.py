@@ -118,9 +118,7 @@ def test_duckdb_path_second_load_no_changes_is_noop(
     assert len([r for r in df if r["product_id"] == 1]) == 1
 
 
-def test_duckdb_path_mutated_row_appears_once(
-    delta_workspace: Path, cli_runner: CliRunner
-) -> None:
+def test_duckdb_path_mutated_row_appears_once(delta_workspace: Path, cli_runner: CliRunner) -> None:
     src = delta_workspace / "contracts" / "x"
     src.mkdir(parents=True, exist_ok=True)
     (src / "_source.yml").write_text(SOURCE_YML)
@@ -189,8 +187,7 @@ def test_hash_replay_python_then_duckdb_then_noop(
     # Expect two rows for product_id=1 (Python-written + DuckDB-rewritten)
     pk_1_rows_after_replay = [r for r in after_replay if r["product_id"] == 1]
     assert len(pk_1_rows_after_replay) == 2, (
-        f"expected 2 rows post-replay, got {len(pk_1_rows_after_replay)}: "
-        f"{pk_1_rows_after_replay}"
+        f"expected 2 rows post-replay, got {len(pk_1_rows_after_replay)}: {pk_1_rows_after_replay}"
     )
 
     # Step 3 - third load is a no-op
