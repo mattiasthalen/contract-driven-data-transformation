@@ -144,20 +144,6 @@ def test_duckdb_path_mutated_row_appears_once(
     assert {r["name"] for r in pk_1_rows} == {"Widget", "Widget2"}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "ADR-0028 section 4.2 replay scenario: the Python path's first Delta "
-        "write registers `_dlt_load_id` and `_dlt_id` as NOT NULL columns in "
-        "the Delta schema (dlt's normal append-pipeline behaviour). The "
-        "DuckDB path yields Arrow batches without those columns, so the "
-        "follow-up incremental load fails Delta NOT NULL validation. Real "
-        "production upgrade path hits this too - the resource builder must "
-        "either project null `_dlt_load_id`/`_dlt_id` columns or the Delta "
-        "schema needs to be relaxed before the cross-path replay can land. "
-        "Remove this xfail once the divergence is closed."
-    ),
-)
 def test_hash_replay_python_then_duckdb_then_noop(
     delta_workspace: Path,
     cli_runner: CliRunner,

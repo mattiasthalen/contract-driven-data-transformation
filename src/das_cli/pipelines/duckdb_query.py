@@ -165,16 +165,19 @@ def build_query(
 
     sql_first_load = f"{projected_cte}\nSELECT * FROM projected_latest"
 
-    # Pick the latest prior row per PK by `_extracted_at` (always present on
-    # P2 tables; survives Arrow-yield writes that skip the dlt `_dlt_load_id`
-    # injection). See ADR-0028.
+    # Pick the latest prior row per PK by `_extracted_at`, breaking ties on
+    # `_dlt_load_id DESC` to match the Python path's `load_latest_hash` ordering.
+    # The tie-break matters during the one-time Python-then-DuckDB replay: both
+    # rows share `_extracted_at` (from landing) but the DuckDB row has the later
+    # `_dlt_load_id`, so picking it makes the subsequent load a true no-op.
+    # See ADR-0028 §4.2.
     prior_cte = (
         "prior AS (\n"
         f"    SELECT {pk_prior_select}, _row_hash AS prior_hash\n"
         "    FROM delta_scan(?)\n"
         "    QUALIFY ROW_NUMBER() OVER (\n"
         f"        PARTITION BY {pk_prior_partition}\n"
-        "        ORDER BY _extracted_at DESC\n"
+        "        ORDER BY _extracted_at DESC, _dlt_load_id DESC\n"
         "    ) = 1\n"
         ")"
     )

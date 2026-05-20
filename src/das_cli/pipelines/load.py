@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import dlt
 import duckdb
 import pyarrow as pa
+from dlt.common.normalizers.utils import generate_dlt_ids
 
 from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
@@ -68,6 +69,28 @@ def _append_constant_columns(
     on_col = pa.array([loaded_on] * n, type=pa.date32())
     arrays = [*batch.columns, at_col, on_col]
     names = [*batch.schema.names, "_loaded_at", "_loaded_on"]
+    return pa.RecordBatch.from_arrays(arrays, names=names)
+
+
+def _append_dlt_metadata_columns(
+    batch: pa.RecordBatch,
+    *,
+    load_id: str,
+) -> pa.RecordBatch:
+    """Attach `_dlt_load_id` / `_dlt_id` so Arrow batches match dlt's Python path.
+
+    The Python path runs through dlt's per-row normalizer, which registers both
+    columns as NOT NULL on the Delta schema. The DuckDB path emits Arrow batches
+    directly (no per-row normalizer), so it must mint these columns itself —
+    otherwise the Delta writer rejects the batch on first incremental load
+    after upgrading from the Python path. See ADR-0028 §4.2.
+    """
+    n = batch.num_rows
+    load_id_col = pa.array([load_id] * n, type=pa.string())
+    # generate_dlt_ids matches dlt's own _dlt_id minting (base64-encoded 10-byte ids).
+    dlt_id_col = pa.array(generate_dlt_ids(n), type=pa.string())
+    arrays = [*batch.columns, load_id_col, dlt_id_col]
+    names = [*batch.schema.names, "_dlt_load_id", "_dlt_id"]
     return pa.RecordBatch.from_arrays(arrays, names=names)
 
 
@@ -403,6 +426,7 @@ def _build_load_resource_duckdb(
                 batch = _append_constant_columns(
                     batch, loaded_at=loaded_at, loaded_on=loaded_on
                 )
+                batch = _append_dlt_metadata_columns(batch, load_id=pkg["load_id"])
                 if progress_handle is not None:
                     progress_handle.advance(table_name, batch.num_rows)
                 yield batch
