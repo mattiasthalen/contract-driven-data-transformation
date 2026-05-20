@@ -480,10 +480,11 @@ def test_open_duckdb_for_load_uses_curl_transport() -> None:
     from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
 
     with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
-        value = conn.execute(
+        row = conn.execute(
             "SELECT value FROM duckdb_settings() WHERE name = 'azure_transport_option_type'"
-        ).fetchone()[0]
-    assert value == "curl"
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "curl"
 
 
 def test_open_duckdb_for_load_installs_secrets_for_target_and_landing(
@@ -524,5 +525,6 @@ def test_open_duckdb_for_load_one_secret_when_landing_is_local(
     target = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables"
 
     with _open_duckdb_for_load(bucket_url=target, landing_url="./landing", azure=sp) as conn:
-        count = conn.execute("SELECT count(*) FROM duckdb_secrets()").fetchone()[0]
-    assert count == 1
+        row = conn.execute("SELECT count(*) FROM duckdb_secrets()").fetchone()
+    assert row is not None
+    assert row[0] == 1
