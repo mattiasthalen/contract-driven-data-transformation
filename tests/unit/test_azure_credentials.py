@@ -471,3 +471,45 @@ def test_open_duckdb_for_load_loads_delta_and_azure_extensions() -> None:
     loaded = {r[0] for r in rows}
     assert "delta" in loaded
     assert "azure" in loaded
+
+
+def test_open_duckdb_for_load_installs_secrets_for_target_and_landing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The load path reads JSONL from the landing URL and anti-joins the Delta
+    target URL — DuckDB resolves secrets by longest-prefix scope, so a secret
+    is needed for *each* (landing is not under the target's scope)."""
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    monkeypatch.setattr(ac_mod, "acquire_storage_bearer_token", lambda creds: "fake-jwt")
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+    target = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables"
+    landing = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Files/landing"
+
+    with _open_duckdb_for_load(bucket_url=target, landing_url=landing, azure=sp) as conn:
+        scopes = {
+            row[0] for row in conn.execute("SELECT unnest(scope) FROM duckdb_secrets()").fetchall()
+        }
+    assert target in scopes
+    assert landing in scopes
+
+
+def test_open_duckdb_for_load_one_secret_when_landing_is_local(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fabric Delta target + local landing → only the target gets a secret."""
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    monkeypatch.setattr(ac_mod, "acquire_storage_bearer_token", lambda creds: "fake-jwt")
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+    target = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables"
+
+    with _open_duckdb_for_load(bucket_url=target, landing_url="./landing", azure=sp) as conn:
+        count = conn.execute("SELECT count(*) FROM duckdb_secrets()").fetchone()[0]
+    assert count == 1

@@ -201,7 +201,7 @@ def _lc(contract: OdcsContract, resource_name: str = "products") -> LoadedContra
     )
 
 
-def test_build_query_returns_jsonl_glob_and_delta_url() -> None:
+def test_build_query_returns_delta_url() -> None:
     props = [
         _prop(name="ProductId", logicalType="integer", primaryKey=True, required=True),
         _prop(name="Name", logicalType="string", required=True),
@@ -211,16 +211,12 @@ def test_build_query_returns_jsonl_glob_and_delta_url() -> None:
 
     result = build_query(
         contract=loaded,
-        landing_root="/tmp/landing",
-        source="x",
-        resource="products",
         hash_exclude=set(),
         bucket_url="/tmp/delta",
         dataset="das_x",
         primary_key=["ProductId"],
     )
 
-    assert result.jsonl_glob == "/tmp/landing/x/products/**/*.jsonl.gz"
     assert result.delta_url == "/tmp/delta/das_x/products"
     assert "read_json" in result.sql_first_load
     assert "delta_scan" not in result.sql_first_load
@@ -235,9 +231,6 @@ def test_build_query_first_load_has_no_anti_join_cte() -> None:
     loaded = _lc(_contract(props, physical_table="products"))
     r = build_query(
         contract=loaded,
-        landing_root="/tmp/landing",
-        source="x",
-        resource="products",
         hash_exclude=set(),
         bucket_url="/tmp/delta",
         dataset="das_x",
@@ -255,9 +248,6 @@ def test_build_query_incremental_dedupes_by_pk() -> None:
     loaded = _lc(_contract(props, physical_table="products"))
     r = build_query(
         contract=loaded,
-        landing_root="/tmp/landing",
-        source="x",
-        resource="products",
         hash_exclude=set(),
         bucket_url="/tmp/delta",
         dataset="das_x",
@@ -277,9 +267,6 @@ def test_build_query_composite_primary_key() -> None:
     loaded = _lc(_contract(props, physical_table="t"), resource_name="t")
     r = build_query(
         contract=loaded,
-        landing_root="/tmp/landing",
-        source="x",
-        resource="t",
         hash_exclude=set(),
         bucket_url="/tmp/delta",
         dataset="das_x",

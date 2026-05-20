@@ -26,7 +26,7 @@ from das_cli.dlt_glue.azure_credentials import (
     build_dlt_azure_credentials,
 )
 from das_cli.dlt_glue.dataset import resolve_dataset_name
-from das_cli.dlt_glue.landing_fs import iter_landing_records
+from das_cli.dlt_glue.landing_fs import iter_landing_records, list_landing_files
 from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
     coerce_decimal,
@@ -382,14 +382,14 @@ def _build_load_resource_duckdb(
 
     query = build_query(
         contract=contract,
-        landing_root=landing.bucket_url,
-        source=source,
-        resource=resource,
         hash_exclude=hash_exclude,
         bucket_url=bucket_url,
         dataset=dataset,
         primary_key=primary_key,
     )
+    # DuckDB's abfss reader can't expand a recursive glob — resolve the landing
+    # files with fsspec and bind the explicit list. See ADR-0028.
+    landing_files = list_landing_files(landing, source=source, resource=resource)
 
     @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
         name=table_name,
@@ -404,14 +404,16 @@ def _build_load_resource_duckdb(
         loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
         loaded_on = loaded_at.date()
 
-        with _open_duckdb_for_load(bucket_url=bucket_url, azure=azure) as conn:
+        with _open_duckdb_for_load(
+            bucket_url=bucket_url, landing_url=landing.bucket_url, azure=azure
+        ) as conn:
             try:
                 reader = conn.execute(
-                    query.sql_incremental, [query.jsonl_glob, query.delta_url]
+                    query.sql_incremental, [landing_files, query.delta_url]
                 ).to_arrow_reader(batch_size=64_000)
             except duckdb.IOException as exc:
                 if _is_delta_table_not_found(exc):
-                    reader = conn.execute(query.sql_first_load, [query.jsonl_glob]).to_arrow_reader(
+                    reader = conn.execute(query.sql_first_load, [landing_files]).to_arrow_reader(
                         batch_size=64_000
                     )
                 else:

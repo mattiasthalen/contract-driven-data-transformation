@@ -324,12 +324,18 @@ def _open_duckdb_for_load(
     *,
     bucket_url: str | None,
     azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+    landing_url: str | None = None,
 ) -> Iterator[duckdb.DuckDBPyConnection]:
     """Open an ephemeral DuckDB connection for the vectorized P2 load path.
 
     Distinct from open_sql_client (ADR-0021), which wraps the dlt pipeline's
     own client. This helper is used only during load-time projection — never
     for destination-managed reads. See ADR-0029.
+
+    The load query reads JSONL from `landing_url` (`read_json`) and anti-joins
+    the Delta target at `bucket_url` (`delta_scan`). DuckDB resolves secrets by
+    longest-prefix scope, and landing is not under the target's scope, so a
+    secret is installed for each distinct Fabric URL.
     """
     conn = duckdb.connect(":memory:")
     try:
@@ -337,9 +343,14 @@ def _open_duckdb_for_load(
         conn.execute("LOAD azure")
         conn.execute("INSTALL delta")
         conn.execute("LOAD delta")
-        if bucket_url and azure and is_fabric_url(bucket_url):
+        secret_urls: list[str] = []
+        for url in (bucket_url, landing_url):
+            if url and is_fabric_url(url) and url not in secret_urls:
+                secret_urls.append(url)
+        if secret_urls and azure:
             token = acquire_storage_bearer_token(azure)
-            conn.execute(_build_fabric_secret_sql(bucket_url=bucket_url, token=token))
+            for url in secret_urls:
+                conn.execute(_build_fabric_secret_sql(bucket_url=url, token=token))
         yield conn
     finally:
         conn.close()

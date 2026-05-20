@@ -95,26 +95,28 @@ def extracted_on_sql() -> str:
 
 @dataclass(frozen=True)
 class BuiltQuery:
-    """Outputs from build_query — both SQL variants and the two parameter binds."""
+    """Outputs from build_query — both SQL variants and the Delta-table bind.
+
+    The landing JSONL files are resolved separately via
+    `landing_fs.list_landing_files` and bound as the first `read_json`
+    parameter — DuckDB's abfss reader cannot expand the recursive glob, so
+    the file list is resolved with fsspec instead. See ADR-0028.
+    """
 
     sql_incremental: str
     sql_first_load: str
-    jsonl_glob: str
     delta_url: str
 
 
 def build_query(
     *,
     contract: LoadedContract,
-    landing_root: str,
-    source: str,
-    resource: str,
     hash_exclude: set[str],
     bucket_url: str,
     dataset: str,
     primary_key: list[str],
 ) -> BuiltQuery:
-    """Build the two SQL variants and resolve the JSONL glob + Delta URL.
+    """Build the two SQL variants and resolve the Delta-table URL.
 
     Returns parameter binds via the BuiltQuery dataclass — callers pass these as
     DuckDB parameters, never string-interpolated into SQL. See ADR-0028.
@@ -187,12 +189,10 @@ def build_query(
         "WHERE p._row_hash IS DISTINCT FROM prior.prior_hash"
     )
 
-    jsonl_glob = f"{landing_root.rstrip('/')}/{source}/{resource}/**/*.jsonl.gz"
     delta_url = f"{bucket_url.rstrip('/')}/{dataset}/{table_name}"
 
     return BuiltQuery(
         sql_incremental=sql_incremental,
         sql_first_load=sql_first_load,
-        jsonl_glob=jsonl_glob,
         delta_url=delta_url,
     )
