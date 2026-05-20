@@ -1,6 +1,6 @@
 # 0021. OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret
 
-- **Status:** Supersedes ADR-0020
+- **Status:** Supersedes ADR-0020 (rejected alternative reopened by ADR-0029 for load-time use)
 - **Date:** 2026-05-12
 - **Deciders:** mattiasthalen
 
