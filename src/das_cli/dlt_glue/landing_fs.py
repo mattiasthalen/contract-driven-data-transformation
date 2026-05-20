@@ -46,6 +46,32 @@ def _resource_glob(root: str, source: str, resource: str) -> str:
     return f"{root.rstrip('/')}/{source}/{resource}/**/*.jsonl*"
 
 
+def _resource_gz_glob(root: str, source: str, resource: str) -> str:
+    """Glob matching only gzipped JSONL — the DuckDB load path reads with
+    compression='gzip', so plain .jsonl files must not be included."""
+    return f"{root.rstrip('/')}/{source}/{resource}/**/*.jsonl.gz"
+
+
+def list_landing_files(landing: LandingConfig, *, source: str, resource: str) -> list[str]:
+    """Resolve the gzipped JSONL landing files for one resource to a concrete,
+    sorted list of paths the DuckDB load path can read directly.
+
+    DuckDB's native `abfss` reader rejects a mid-pattern recursive glob
+    (`**/*.jsonl.gz`) — only patterns ending in `**` are allowed. fsspec/adlfs
+    *can* expand the recursive glob, so we resolve it here and hand DuckDB an
+    explicit file list. For Azure landing the adlfs-form glob results are
+    rebuilt into full `abfss://` URLs (DuckDB needs the scheme + host that
+    fsspec strips). Local paths are returned as-is. See ADR-0028.
+    """
+    fs, root = landing_fs(landing)
+    paths = sorted(fs.glob(_resource_gz_glob(root, source, resource)))
+    if not is_azure_url(landing.bucket_url):
+        return paths
+    base = landing.bucket_url.rstrip("/")
+    prefix = f"{root.rstrip('/')}/{source}/{resource}/"
+    return [f"{base}/{source}/{resource}/{p[len(prefix) :]}" for p in paths]
+
+
 def iter_landing_records(
     landing: LandingConfig, *, source: str, resource: str
 ) -> Iterator[dict[str, Any]]:

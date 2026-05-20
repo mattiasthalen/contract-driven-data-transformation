@@ -7,22 +7,26 @@ The warehouse is dlt-driven; supported destinations are dispatched in
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import dlt
+import duckdb
+import pyarrow as pa
+from dlt.common.normalizers.utils import generate_dlt_ids
 
 from das_cli.config import load_das_config
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.loader import LoadedContract, discover_sources, load_source_contracts
 from das_cli.dlt_glue.azure_credentials import (
+    _open_duckdb_for_load,
     build_adlfs_kwargs,
     build_deltalake_storage_options,
     build_dlt_azure_credentials,
 )
 from das_cli.dlt_glue.dataset import resolve_dataset_name
-from das_cli.dlt_glue.landing_fs import iter_landing_records
+from das_cli.dlt_glue.landing_fs import iter_landing_records, list_landing_files
 from das_cli.dlt_glue.schema_factory import (
     build_dlt_columns,
     coerce_decimal,
@@ -34,6 +38,7 @@ from das_cli.pipelines.change_detection import (
     ChangeDetectionFilter,
     load_latest_hash,
 )
+from das_cli.pipelines.duckdb_query import build_query
 from das_cli.pipelines.row_hash import compute_row_hash
 from das_cli.progress import ProgressHandle
 
@@ -46,6 +51,47 @@ if TYPE_CHECKING:
 # evolve is the only safe value given dlt's first-load behavior).
 # `columns` and `data_type` are user-configurable via das.yaml defaults.schema_contract.
 _TABLES_MODE = "evolve"
+
+
+def _append_constant_columns(
+    batch: pa.RecordBatch,
+    *,
+    loaded_at: datetime,
+    loaded_on: date,
+) -> pa.RecordBatch:
+    """Attach `_loaded_at` / `_loaded_on` as constant columns on each batch.
+
+    Kept outside SQL so the per-load constants don't ride on every row through
+    the DuckDB parameter list. See ADR-0028 §E.
+    """
+    n = batch.num_rows
+    at_col = pa.array([loaded_at] * n, type=pa.timestamp("us", tz="UTC"))
+    on_col = pa.array([loaded_on] * n, type=pa.date32())
+    arrays = [*batch.columns, at_col, on_col]
+    names = [*batch.schema.names, "_loaded_at", "_loaded_on"]
+    return pa.RecordBatch.from_arrays(arrays, names=names)
+
+
+def _append_dlt_metadata_columns(
+    batch: pa.RecordBatch,
+    *,
+    load_id: str,
+) -> pa.RecordBatch:
+    """Attach `_dlt_load_id` / `_dlt_id` so Arrow batches match dlt's Python path.
+
+    The Python path runs through dlt's per-row normalizer, which registers both
+    columns as NOT NULL on the Delta schema. The DuckDB path emits Arrow batches
+    directly (no per-row normalizer), so it must mint these columns itself —
+    otherwise the Delta writer rejects the batch on first incremental load
+    after upgrading from the Python path. See ADR-0028 §4.2.
+    """
+    n = batch.num_rows
+    load_id_col = pa.array([load_id] * n, type=pa.string())
+    # generate_dlt_ids matches dlt's own _dlt_id minting (base64-encoded 10-byte ids).
+    dlt_id_col = pa.array(generate_dlt_ids(n), type=pa.string())
+    arrays = [*batch.columns, load_id_col, dlt_id_col]
+    names = [*batch.schema.names, "_dlt_load_id", "_dlt_id"]
+    return pa.RecordBatch.from_arrays(arrays, names=names)
 
 
 def _build_destination(
@@ -163,6 +209,61 @@ def _build_load_resource(
     bucket_url: str | None = None,
     azure: AzureServicePrincipalAuth | AzureDefaultAuth | None = None,
 ) -> Any:
+    """Build the dlt resource for one ODCS contract.
+
+    Dispatches between the vectorized DuckDB path (delta destination,
+    incremental loads with PK) and the original Python loop. See ADR-0028.
+    """
+    if table_format == "delta" and primary_key and not full and bucket_url is not None:
+        return _build_load_resource_duckdb(
+            contract,
+            landing=landing,
+            source=source,
+            resource=resource,
+            hash_exclude=hash_exclude,
+            primary_key=primary_key,
+            dataset=dataset,
+            schema_contract=schema_contract,
+            progress_handle=progress_handle,
+            bucket_url=bucket_url,
+            azure=azure,
+        )
+
+    return _build_load_resource_python(
+        contract,
+        landing=landing,
+        source=source,
+        resource=resource,
+        hash_exclude=hash_exclude,
+        primary_key=primary_key,
+        pipeline=pipeline,
+        dataset=dataset,
+        schema_contract=schema_contract,
+        table_format=table_format,
+        progress_handle=progress_handle,
+        full=full,
+        bucket_url=bucket_url,
+        azure=azure,
+    )
+
+
+def _build_load_resource_python(
+    contract: LoadedContract,
+    *,
+    landing: LandingConfig,
+    source: str,
+    resource: str,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    pipeline: dlt.Pipeline,
+    dataset: str,
+    schema_contract: dict[str, str],
+    table_format: str | None = None,
+    progress_handle: ProgressHandle | None = None,
+    full: bool = False,
+    bucket_url: str | None = None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None = None,
+) -> Any:
     cols = build_dlt_columns(contract.contract)
     table_name: str = contract.contract.primary_schema.physicalName or contract.resource_name
 
@@ -254,6 +355,102 @@ def _build_load_resource(
         yield from stream
 
     return _gen
+
+
+def _build_load_resource_duckdb(
+    contract: LoadedContract,
+    *,
+    landing: LandingConfig,
+    source: str,
+    resource: str,
+    hash_exclude: set[str],
+    primary_key: list[str],
+    dataset: str,
+    schema_contract: dict[str, str],
+    progress_handle: ProgressHandle | None,
+    bucket_url: str,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+) -> Any:
+    """Vectorized P2 load path. See ADR-0028.
+
+    Returns a `@dlt.resource` whose body opens an ephemeral DuckDB connection,
+    runs a single SQL query that projects + hashes + anti-joins, and yields
+    pyarrow RecordBatch objects to dlt.
+    """
+    cols = build_dlt_columns(contract.contract)
+    table_name = contract.contract.primary_schema.physicalName or contract.resource_name
+
+    query = build_query(
+        contract=contract,
+        hash_exclude=hash_exclude,
+        bucket_url=bucket_url,
+        dataset=dataset,
+        primary_key=primary_key,
+    )
+    # DuckDB's abfss reader can't expand a recursive glob — resolve the landing
+    # files with fsspec and bind the explicit list. See ADR-0028.
+    landing_files = list_landing_files(landing, source=source, resource=resource)
+
+    @dlt.resource(  # type: ignore[misc,call-overload,untyped-decorator]
+        name=table_name,
+        write_disposition="append",
+        primary_key=primary_key,
+        columns=cols,
+        schema_contract=schema_contract,
+        table_format="delta",
+    )
+    def _gen() -> Iterator[pa.RecordBatch]:
+        pkg = dlt.current.load_package_state()
+        loaded_at = datetime.fromtimestamp(float(pkg["load_id"]), tz=UTC)
+        loaded_on = loaded_at.date()
+
+        with _open_duckdb_for_load(
+            bucket_url=bucket_url, landing_url=landing.bucket_url, azure=azure
+        ) as conn:
+            try:
+                reader = conn.execute(
+                    query.sql_incremental, [landing_files, query.delta_url]
+                ).to_arrow_reader(batch_size=64_000)
+            except duckdb.IOException as exc:
+                if _is_delta_table_not_found(exc):
+                    reader = conn.execute(query.sql_first_load, [landing_files]).to_arrow_reader(
+                        batch_size=64_000
+                    )
+                else:
+                    raise
+
+            for batch in reader:
+                batch = _append_constant_columns(batch, loaded_at=loaded_at, loaded_on=loaded_on)
+                batch = _append_dlt_metadata_columns(batch, load_id=pkg["load_id"])
+                if progress_handle is not None:
+                    progress_handle.advance(table_name, batch.num_rows)
+                yield batch
+
+        if progress_handle is not None:
+            progress_handle.done_after_advance(table_name)
+
+    return _gen
+
+
+def _is_delta_table_not_found(exc: BaseException) -> bool:
+    """Heuristic for `delta_scan('<url>')` raising on a missing table.
+
+    DuckDB surfaces this through duckdb.IOException with a message that varies
+    by version. Recent delta-kernel versions report
+    `InvalidTableLocationError ... Path does not exist`; older ones surface
+    `_delta_log` or `not a Delta table`. Against OneLake, delta-kernel reports
+    `Generic delta kernel error: No files in log segment` when the target has
+    no commits yet. Keep this narrow — we don't want to swallow real I/O errors.
+    """
+    msg = str(exc).lower()
+    return (
+        "_delta_log" in msg
+        or "not a delta table" in msg
+        or "no such file" in msg
+        or "invalidtablelocationerror" in msg
+        or "path does not exist" in msg
+        or "no files in log segment" in msg
+    )
 
 
 def run_load(

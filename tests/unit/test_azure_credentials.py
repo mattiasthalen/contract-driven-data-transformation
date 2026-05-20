@@ -450,3 +450,81 @@ def test_open_sql_client_noop_when_azure_is_none() -> None:
         assert c is fake_client
 
     assert fake_client.execute_sql.call_count == 0
+
+
+def test_open_duckdb_for_load_local_bucket_no_secret() -> None:
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    # bucket_url=None / non-Fabric → no secret install attempted; connection works.
+    with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
+        assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_open_duckdb_for_load_loads_delta_and_azure_extensions() -> None:
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
+        rows = conn.execute(
+            "SELECT extension_name FROM duckdb_extensions() "
+            "WHERE extension_name IN ('azure', 'delta') AND loaded = true"
+        ).fetchall()
+    loaded = {r[0] for r in rows}
+    assert "delta" in loaded
+    assert "azure" in loaded
+
+
+def test_open_duckdb_for_load_uses_curl_transport() -> None:
+    """The Azure SDK's 'default' HTTP transport fails TLS to OneLake
+    ("Problem with the SSL CA cert"); the 'curl' transport uses libcurl and
+    the system CA store, which works. See ADR-0028."""
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    with _open_duckdb_for_load(bucket_url=None, azure=None) as conn:
+        row = conn.execute(
+            "SELECT value FROM duckdb_settings() WHERE name = 'azure_transport_option_type'"
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "curl"
+
+
+def test_open_duckdb_for_load_installs_secrets_for_target_and_landing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The load path reads JSONL from the landing URL and anti-joins the Delta
+    target URL — DuckDB resolves secrets by longest-prefix scope, so a secret
+    is needed for *each* (landing is not under the target's scope)."""
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    monkeypatch.setattr(ac_mod, "acquire_storage_bearer_token", lambda creds: "fake-jwt")
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+    target = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables"
+    landing = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Files/landing"
+
+    with _open_duckdb_for_load(bucket_url=target, landing_url=landing, azure=sp) as conn:
+        scopes = {
+            row[0] for row in conn.execute("SELECT unnest(scope) FROM duckdb_secrets()").fetchall()
+        }
+    assert target in scopes
+    assert landing in scopes
+
+
+def test_open_duckdb_for_load_one_secret_when_landing_is_local(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fabric Delta target + local landing → only the target gets a secret."""
+    from das_cli.dlt_glue import azure_credentials as ac_mod
+    from das_cli.dlt_glue.azure_credentials import _open_duckdb_for_load
+
+    monkeypatch.setattr(ac_mod, "acquire_storage_bearer_token", lambda creds: "fake-jwt")
+    sp = AzureServicePrincipalAuth(
+        auth="service_principal", tenant_id="t", client_id="c", client_secret="s"
+    )
+    target = "abfss://ws@onelake.dfs.fabric.microsoft.com/lh/Tables"
+
+    with _open_duckdb_for_load(bucket_url=target, landing_url="./landing", azure=sp) as conn:
+        row = conn.execute("SELECT count(*) FROM duckdb_secrets()").fetchone()
+    assert row is not None
+    assert row[0] == 1

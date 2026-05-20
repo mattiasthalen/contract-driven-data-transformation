@@ -1,6 +1,6 @@
 # 0016. Destination dispatch and pipeline-driven reads
 
-- **Status:** Accepted
+- **Status:** Accepted (Decision B narrowed by ADR-0028 for the Delta destination)
 - **Date:** 2026-05-07
 - **Deciders:** mattiasthalen
 

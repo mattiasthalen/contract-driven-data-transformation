@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
+import duckdb
 from dlt.common.configuration.specs import (
     AzureCredentials as DltAzureCredentials,
 )
@@ -316,6 +317,47 @@ def open_sql_client(
         if bucket_url and azure and is_fabric_url(bucket_url):
             _install_fabric_duckdb_secret(client, bucket_url=bucket_url, azure=azure)
         yield client
+
+
+@contextlib.contextmanager
+def _open_duckdb_for_load(
+    *,
+    bucket_url: str | None,
+    azure: AzureServicePrincipalAuth | AzureDefaultAuth | None,
+    landing_url: str | None = None,
+) -> Iterator[duckdb.DuckDBPyConnection]:
+    """Open an ephemeral DuckDB connection for the vectorized P2 load path.
+
+    Distinct from open_sql_client (ADR-0021), which wraps the dlt pipeline's
+    own client. This helper is used only during load-time projection — never
+    for destination-managed reads. See ADR-0029.
+
+    The load query reads JSONL from `landing_url` (`read_json`) and anti-joins
+    the Delta target at `bucket_url` (`delta_scan`). DuckDB resolves secrets by
+    longest-prefix scope, and landing is not under the target's scope, so a
+    secret is installed for each distinct Fabric URL.
+    """
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute("INSTALL azure")
+        conn.execute("LOAD azure")
+        conn.execute("INSTALL delta")
+        conn.execute("LOAD delta")
+        # The Azure SDK's "default" HTTP transport fails TLS against OneLake
+        # ("Fail to get a new connection ... Problem with the SSL CA cert");
+        # the "curl" transport uses libcurl + the system CA store. See ADR-0028.
+        conn.execute("SET azure_transport_option_type = 'curl'")
+        secret_urls: list[str] = []
+        for url in (bucket_url, landing_url):
+            if url and is_fabric_url(url) and url not in secret_urls:
+                secret_urls.append(url)
+        if secret_urls and azure:
+            token = acquire_storage_bearer_token(azure)
+            for url in secret_urls:
+                conn.execute(_build_fabric_secret_sql(bucket_url=url, token=token))
+        yield conn
+    finally:
+        conn.close()
 
 
 def _adlfs_storage_options(

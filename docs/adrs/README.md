@@ -22,15 +22,17 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0013 | Load-date semantics: hive partition + derived staging columns | Accepted |
 | 0014 | Per-resource `das.endpoint` for HTTP source resolution | Accepted |
 | 0015 | Extend OpenAPI bootstrap to walk `paths` | Accepted |
-| 0016 | Destination dispatch and pipeline-driven reads | Accepted |
+| 0016 | Destination dispatch and pipeline-driven reads | Accepted (Decision B narrowed by ADR-0028 for the Delta destination) |
 | 0017 | Delta destination via filesystem alias | Accepted |
 | 0018 | SQL source via SQLAlchemy reflection | Accepted |
 | 0019 | `--full` semantics: split between extract and load | Accepted |
 | 0020 | Azure landing and Delta destination via fsspec + typed dlt credentials | Superseded by ADR-0021 |
-| 0021 | OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret | Accepted |
+| 0021 | OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret | Accepted (rejected alternative reopened by ADR-0029 for load-time use) |
 | 0022 | File-based sources via a single `type: filesystem` umbrella | Accepted |
 | 0023 | Opt-in row-level provenance via `das.spec_ref.inject` | Accepted |
 | 0024 | OData EntitySet name persisted on `das.spec_ref` | Accepted (extended by ADR-0025) |
 | 0025 | OData bootstrap driven by `<EntityContainer><EntitySet>` | Accepted |
 | 0026 | Tag-based releases via hatch-vcs and PyPI OIDC trusted publishing | Accepted |
 | 0027 | Max-precision fallback for variable/unspecified OData decimals | Accepted |
+| 0028 | DuckDB-vectorized P2 load for the Delta destination | Accepted |
+| 0029 | DuckDB connection for load-time projection | Accepted |

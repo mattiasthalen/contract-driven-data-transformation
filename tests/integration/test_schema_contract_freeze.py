@@ -2,6 +2,7 @@ import gzip
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from das_cli.cli import app
@@ -59,11 +60,18 @@ def _write_landing(workspace: Path, records: list[dict[str, object]]) -> None:
         f.write(payload)
 
 
-def test_freeze_rejects_extra_field(workspace: Path, cli_runner: CliRunner) -> None:
+@pytest.mark.parametrize("force_path", ["python", "duckdb"])
+def test_freeze_rejects_extra_field(
+    workspace: Path,
+    delta_workspace: Path,
+    cli_runner: CliRunner,
+    force_path: str,
+) -> None:
     """An ODCS contract without `Color` should reject landing data containing `Color`."""
-    _setup(workspace, cli_runner)
+    ws = workspace if force_path == "python" else delta_workspace
+    _setup(ws, cli_runner)
     _write_landing(
-        workspace,
+        ws,
         [
             {"ProductId": 1, "Name": "A"},  # contract-conformant
         ],
@@ -76,7 +84,7 @@ def test_freeze_rejects_extra_field(workspace: Path, cli_runner: CliRunner) -> N
     # documenting the contract-projection behavior. Drift in the destination
     # is what `schema_contract: freeze` actually catches.
     _write_landing(
-        workspace,
+        ws,
         [
             {"ProductId": 2, "Name": "B", "Color": "Red"},
         ],
@@ -85,21 +93,31 @@ def test_freeze_rejects_extra_field(workspace: Path, cli_runner: CliRunner) -> N
     assert r.exit_code == 0  # extra fields outside the projection don't drift dlt's schema
 
 
-def test_freeze_rejects_changed_type(workspace: Path, cli_runner: CliRunner) -> None:
+@pytest.mark.parametrize("force_path", ["python", "duckdb"])
+def test_freeze_rejects_changed_type(
+    workspace: Path,
+    delta_workspace: Path,
+    cli_runner: CliRunner,
+    force_path: str,
+) -> None:
     """A contract-declared integer column receiving strings should fail freeze."""
-
-    _setup(workspace, cli_runner)
-    _write_landing(workspace, [{"ProductId": 1, "Name": "A"}])
+    ws = workspace if force_path == "python" else delta_workspace
+    _setup(ws, cli_runner)
+    _write_landing(ws, [{"ProductId": 1, "Name": "A"}])
     cli_runner.invoke(app, ["load", "x"])
 
     # Tamper with the contract: change product_id to text. dlt's freeze should
     # reject the second load because the destination already has bigint.
-    contract_path = workspace / "contracts" / "x" / "products.odcs.yaml"
+    # Under the DuckDB path (delta destination), strict CAST raises a
+    # DuckDB ConversionException before dlt sees the row, so the exit code
+    # differs from the Python path's SchemaFrozenException (exit 5). We
+    # therefore assert non-zero rather than == 5 for both rows.
+    contract_path = ws / "contracts" / "x" / "products.odcs.yaml"
     text = contract_path.read_text()
     text = text.replace("logicalType: integer", "logicalType: string", 1)
     text = text.replace("physicalType: bigint", "")
     contract_path.write_text(text)
 
-    _write_landing(workspace, [{"ProductId": "now-a-string", "Name": "B"}])
+    _write_landing(ws, [{"ProductId": "now-a-string", "Name": "B"}])
     r = cli_runner.invoke(app, ["load", "x"])
-    assert r.exit_code == 5
+    assert r.exit_code != 0
