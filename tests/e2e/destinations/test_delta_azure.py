@@ -251,3 +251,80 @@ def test_adventureworks_extract_load_azure(
             )
     finally:
         _teardown_run(landing_url, target_url, dataset, source, azure_auth_block)
+
+
+def test_delta_azure_uses_duckdb_path_for_incremental(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cli_runner: CliRunner,
+) -> None:
+    """Dispatch contract: delta + PK + not-full → duckdb path. Verify by spying.
+
+    Asserts the ADR-0028 dispatch in `_build_load_resource` actually routes
+    Fabric/Azure Delta loads through the vectorized DuckDB builder, not the
+    Python loop fallback.
+    """
+    require_azure_e2e()
+
+    auth_block = _service_principal_block()
+
+    ts = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
+    source = f"adventureworks__{ts}"
+    dataset = f"das__{source}"
+
+    _workspace, landing_url, target_url = _azure_workspace(
+        tmp_path, monkeypatch, auth_block=auth_block
+    )
+
+    from das_cli.pipelines import load as load_mod
+
+    calls = {"python": 0, "duckdb": 0}
+    original_python = load_mod._build_load_resource_python
+    original_duckdb = load_mod._build_load_resource_duckdb
+
+    def _spy_python(*args: Any, **kwargs: Any) -> Any:
+        calls["python"] += 1
+        return original_python(*args, **kwargs)
+
+    def _spy_duckdb(*args: Any, **kwargs: Any) -> Any:
+        calls["duckdb"] += 1
+        return original_duckdb(*args, **kwargs)
+
+    monkeypatch.setattr(load_mod, "_build_load_resource_python", _spy_python)
+    monkeypatch.setattr(load_mod, "_build_load_resource_duckdb", _spy_duckdb)
+
+    try:
+        result = cli_runner.invoke(
+            app,
+            [
+                "source",
+                "add",
+                source,
+                "--type",
+                "odata",
+                "--url",
+                "https://demodata.grapecity.com/adventureworks/odata/v1",
+            ],
+        )
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        result = cli_runner.invoke(
+            app,
+            ["contract", "bootstrap", source, "--only", "products"],
+        )
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        result = cli_runner.invoke(
+            app, ["extract", source, "--resource", "products", "--limit", "10"]
+        )
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        result = cli_runner.invoke(app, ["load", source, "--resource", "products"])
+        assert result.exit_code == 0, result.stdout + result.stderr
+
+        assert calls["duckdb"] >= 1, (
+            f"duckdb path did not fire on Fabric Delta destination "
+            f"(python={calls['python']}, duckdb={calls['duckdb']})"
+        )
+    finally:
+        _teardown_run(landing_url, target_url, dataset, source, auth_block)
