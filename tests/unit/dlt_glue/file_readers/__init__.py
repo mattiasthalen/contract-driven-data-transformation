@@ -15,7 +15,7 @@ def make_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
     """
     wb = openpyxl.Workbook()
     # Workbook ships with a default "Sheet" we don't want.
-    wb.remove(wb.active)
+    del wb["Sheet"]
     for name, rows in sheets.items():
         ws = wb.create_sheet(name)
         for row in rows:

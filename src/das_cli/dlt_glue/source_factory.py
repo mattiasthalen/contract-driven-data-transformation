@@ -247,9 +247,7 @@ def _select_file_reader(format_name: str) -> Any:
         from das_cli.dlt_glue.file_readers import qvd as qvd_reader
 
         return qvd_reader.read_rows
-    raise ValueError(
-        f"No file reader for format '{format_name}'. " "Supported: csv, excel, xml, qvd."
-    )
+    raise ValueError(f"No file reader for format '{format_name}'. Supported: csv, excel, xml, qvd.")
 
 
 def _make_filesystem_resource(

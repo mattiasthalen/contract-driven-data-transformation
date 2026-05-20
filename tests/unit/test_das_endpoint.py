@@ -141,9 +141,9 @@ def test_build_paginator_json_link_extracts_odata_next_link() -> None:
     resp = MagicMock()
     resp.json.return_value = odata_response
 
-    paginator.update_state(resp, data=odata_response["value"])
+    paginator.update_state(resp, data=odata_response["value"])  # type: ignore[arg-type]
     assert paginator.has_next_page is True
-    assert paginator._next_reference == "https://demo/Customers?$skip=500"
+    assert paginator._next_reference == "https://demo/Customers?$skip=500"  # type: ignore[attr-defined]
 
 
 def test_build_paginator_json_link_stops_when_no_next_link() -> None:
@@ -166,7 +166,7 @@ def test_build_paginator_json_link_stops_when_no_next_link() -> None:
     resp = MagicMock()
     resp.json.return_value = last_page
 
-    paginator.update_state(resp, data=last_page["value"])
+    paginator.update_state(resp, data=last_page["value"])  # type: ignore[arg-type]
     assert paginator.has_next_page is False
 
 

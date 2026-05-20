@@ -87,7 +87,7 @@ def test_northwind_bootstrap_extract_load(workspace: Path, cli_runner: CliRunner
         row = db.execute('SELECT COUNT(*) FROM "das__northwind".customer_dtos').fetchone()
         count = row[0] if row is not None else 0
         keyed_row = db.execute(
-            'SELECT COUNT(*) FROM "das__northwind".customer_dtos ' "WHERE customer_id IS NOT NULL"
+            'SELECT COUNT(*) FROM "das__northwind".customer_dtos WHERE customer_id IS NOT NULL'
         ).fetchone()
         keyed = keyed_row[0] if keyed_row is not None else 0
     finally:

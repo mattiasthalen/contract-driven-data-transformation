@@ -116,7 +116,7 @@ def test_filesystem_excel_resource_yields_blob_wrapped_rows(tmp_path: Path) -> N
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     ws = wb.create_sheet("Customers")
     ws.append(["id", "name"])
     ws.append([1, "Alice"])

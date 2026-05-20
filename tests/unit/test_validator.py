@@ -6,7 +6,7 @@ from das_cli.contracts.validator import (
 )
 
 _FS_SOURCE_YML = (
-    "type: filesystem\n" "endpoint: ./data/\n" "spec:\n  kind: filesystem\n" "auth:\n  type: none\n"
+    "type: filesystem\nendpoint: ./data/\nspec:\n  kind: filesystem\nauth:\n  type: none\n"
 )
 
 DAS_YAML = """\

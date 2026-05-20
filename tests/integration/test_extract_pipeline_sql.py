@@ -197,13 +197,13 @@ def test_sql_extract_decimal_with_scale_round_trips(workspace: Path, cli_runner:
     loaded = cli_runner.invoke(app, ["load", "demo"])
     assert loaded.exit_code == 0, loaded.stdout + loaded.stderr
 
-    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    duck = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
-        rows = conn.execute(
+        rows = duck.execute(
             'SELECT order_id, amount FROM "das__demo".orders ORDER BY order_id'
         ).fetchall()
     finally:
-        conn.close()
+        duck.close()
 
     assert rows == [
         (1, Decimal("1234.56")),

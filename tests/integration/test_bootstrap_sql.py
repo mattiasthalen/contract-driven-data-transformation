@@ -49,10 +49,7 @@ def test_bootstrap_sql_emits_one_contract_per_table(workspace: Path, cli_runner:
     src_dir = workspace / "contracts" / "demo"
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(
-        f"type: sql\n"
-        f"endpoint: sqlite:///{db_path}\n"
-        f"spec:\n  kind: sql\n"
-        f"auth:\n  type: none\n"
+        f"type: sql\nendpoint: sqlite:///{db_path}\nspec:\n  kind: sql\nauth:\n  type: none\n"
     )
 
     result = cli_runner.invoke(app, ["contract", "bootstrap", "demo"])
@@ -70,10 +67,7 @@ def test_bootstrap_sql_writes_pks_and_cursor(workspace: Path, cli_runner: CliRun
     src_dir = workspace / "contracts" / "demo"
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(
-        f"type: sql\n"
-        f"endpoint: sqlite:///{db_path}\n"
-        f"spec:\n  kind: sql\n"
-        f"auth:\n  type: none\n"
+        f"type: sql\nendpoint: sqlite:///{db_path}\nspec:\n  kind: sql\nauth:\n  type: none\n"
     )
 
     cli_runner.invoke(app, ["contract", "bootstrap", "demo"])

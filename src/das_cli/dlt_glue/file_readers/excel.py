@@ -40,9 +40,7 @@ def read_rows(file_item: Any, spec_ref: FilesystemSpecRef) -> Iterator[dict[str,
         wb = openpyxl.load_workbook(binary, read_only=True, data_only=True)
         try:
             if sheet_name not in wb.sheetnames:
-                raise KeyError(
-                    f"Sheet {sheet_name!r} not in workbook. " f"Available: {wb.sheetnames}"
-                )
+                raise KeyError(f"Sheet {sheet_name!r} not in workbook. Available: {wb.sheetnames}")
             ws = wb[sheet_name]
 
             context = _build_inject_context(file_item, sheet_name)
