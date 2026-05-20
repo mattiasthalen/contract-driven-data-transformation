@@ -438,8 +438,9 @@ def _is_delta_table_not_found(exc: BaseException) -> bool:
     DuckDB surfaces this through duckdb.IOException with a message that varies
     by version. Recent delta-kernel versions report
     `InvalidTableLocationError ... Path does not exist`; older ones surface
-    `_delta_log` or `not a Delta table`. Keep this narrow — we don't want to
-    swallow real I/O errors.
+    `_delta_log` or `not a Delta table`. Against OneLake, delta-kernel reports
+    `Generic delta kernel error: No files in log segment` when the target has
+    no commits yet. Keep this narrow — we don't want to swallow real I/O errors.
     """
     msg = str(exc).lower()
     return (
@@ -448,6 +449,7 @@ def _is_delta_table_not_found(exc: BaseException) -> bool:
         or "no such file" in msg
         or "invalidtablelocationerror" in msg
         or "path does not exist" in msg
+        or "no files in log segment" in msg
     )
 
 
