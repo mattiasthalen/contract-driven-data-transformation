@@ -78,7 +78,7 @@ def row_hash_sql(
     return f"md5(concat_ws(chr(31), {', '.join(fragments)})) AS _row_hash"
 
 
-_EXTRACTED_AT_EXPR = "to_timestamp(CAST(_dlt_load_id AS DOUBLE)) AT TIME ZONE 'UTC'"
+_EXTRACTED_AT_EXPR = "to_timestamp(CAST(_dlt_load_id AS DOUBLE))"
 
 
 def extracted_at_sql() -> str:
@@ -177,7 +177,7 @@ def build_query(
         "    FROM delta_scan(?)\n"
         "    QUALIFY ROW_NUMBER() OVER (\n"
         f"        PARTITION BY {pk_prior_partition}\n"
-        "        ORDER BY _extracted_at DESC, _dlt_load_id DESC\n"
+        "        ORDER BY _extracted_at DESC, CAST(_dlt_load_id AS DOUBLE) DESC\n"
         "    ) = 1\n"
         ")"
     )

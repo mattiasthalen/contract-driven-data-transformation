@@ -158,17 +158,13 @@ def test_row_hash_preserves_contract_order_not_alphabetical() -> None:
 
 def test_extracted_at_reads_top_level_dlt_load_id() -> None:
     sql = extracted_at_sql()
-    assert sql == (
-        "to_timestamp(CAST(_dlt_load_id AS DOUBLE)) "
-        "AT TIME ZONE 'UTC' AS _extracted_at"
-    )
+    assert sql == "to_timestamp(CAST(_dlt_load_id AS DOUBLE)) AS _extracted_at"
 
 
 def test_extracted_on_casts_to_date() -> None:
     sql = extracted_on_sql()
     assert sql == (
-        "CAST(to_timestamp(CAST(_dlt_load_id AS DOUBLE)) "
-        "AT TIME ZONE 'UTC' AS DATE) AS _extracted_on"
+        "CAST(to_timestamp(CAST(_dlt_load_id AS DOUBLE)) AS DATE) AS _extracted_on"
     )
 
 

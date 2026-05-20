@@ -413,12 +413,12 @@ def _build_load_resource_duckdb(
             try:
                 reader = conn.execute(
                     query.sql_incremental, [query.jsonl_glob, query.delta_url]
-                ).fetch_record_batch(rows_per_batch=64_000)
+                ).to_arrow_reader(batch_size=64_000)
             except duckdb.IOException as exc:
                 if _is_delta_table_not_found(exc):
                     reader = conn.execute(
                         query.sql_first_load, [query.jsonl_glob]
-                    ).fetch_record_batch(rows_per_batch=64_000)
+                    ).to_arrow_reader(batch_size=64_000)
                 else:
                     raise
 
