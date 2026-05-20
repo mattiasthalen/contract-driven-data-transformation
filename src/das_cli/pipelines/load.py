@@ -191,6 +191,26 @@ def _build_load_resource(
     Dispatches between the vectorized DuckDB path (delta destination,
     incremental loads with PK) and the original Python loop. See ADR-0028.
     """
+    if (
+        table_format == "delta"
+        and primary_key
+        and not full
+        and bucket_url is not None
+    ):
+        return _build_load_resource_duckdb(
+            contract,
+            landing=landing,
+            source=source,
+            resource=resource,
+            hash_exclude=hash_exclude,
+            primary_key=primary_key,
+            dataset=dataset,
+            schema_contract=schema_contract,
+            progress_handle=progress_handle,
+            bucket_url=bucket_url,
+            azure=azure,
+        )
+
     return _build_load_resource_python(
         contract,
         landing=landing,
@@ -397,11 +417,19 @@ def _is_delta_table_not_found(exc: BaseException) -> bool:
     """Heuristic for `delta_scan('<url>')` raising on a missing table.
 
     DuckDB surfaces this through duckdb.IOException with a message that varies
-    by version but reliably contains the phrase "_delta_log" or "not a Delta
-    table". Keep this narrow — we don't want to swallow real I/O errors.
+    by version. Recent delta-kernel versions report
+    `InvalidTableLocationError ... Path does not exist`; older ones surface
+    `_delta_log` or `not a Delta table`. Keep this narrow — we don't want to
+    swallow real I/O errors.
     """
     msg = str(exc).lower()
-    return "_delta_log" in msg or "not a delta table" in msg or "no such file" in msg
+    return (
+        "_delta_log" in msg
+        or "not a delta table" in msg
+        or "no such file" in msg
+        or "invalidtablelocationerror" in msg
+        or "path does not exist" in msg
+    )
 
 
 def run_load(

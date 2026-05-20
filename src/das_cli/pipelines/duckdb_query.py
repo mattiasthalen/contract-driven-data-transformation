@@ -6,11 +6,19 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from dlt.common.normalizers.naming.snake_case import NamingConvention
+
 from das_cli.contracts.custom_properties import get_das_value
 from das_cli.contracts.odcs import LogicalType, OdcsProperty
 
 if TYPE_CHECKING:
     from das_cli.contracts.loader import LoadedContract
+
+# dlt normalizes column names with snake_case on write; the on-disk Delta
+# columns are therefore in snake_case while the in-flight projected columns
+# carry the original contract case. We bridge the two when reading prior
+# state via delta_scan. See ADR-0028.
+_NAMING = NamingConvention()
 
 _LOGICAL_TO_SQL_TYPE: dict[LogicalType, str] = {
     "string": "VARCHAR",
@@ -121,6 +129,15 @@ def build_query(
     projections.append(row_hash_sql(properties, hash_exclude=hash_exclude))
 
     pk_cols_quoted = ", ".join(f'"{c}"' for c in primary_key)
+    # delta_scan returns dlt-normalized (snake_case) column names; alias them
+    # back to the contract-case names so the LEFT JOIN USING(...) clause finds
+    # matching identifiers in both projected_latest and prior.
+    pk_prior_select = ", ".join(
+        f'"{_NAMING.normalize_identifier(c)}" AS "{c}"' for c in primary_key
+    )
+    pk_prior_partition = ", ".join(
+        f'"{_NAMING.normalize_identifier(c)}"' for c in primary_key
+    )
     select_block = ",\n    ".join(projections)
 
     projected_cte = (
@@ -148,20 +165,23 @@ def build_query(
 
     sql_first_load = f"{projected_cte}\nSELECT * FROM projected_latest"
 
+    # Pick the latest prior row per PK by `_extracted_at` (always present on
+    # P2 tables; survives Arrow-yield writes that skip the dlt `_dlt_load_id`
+    # injection). See ADR-0028.
     prior_cte = (
         "prior AS (\n"
-        f"    SELECT {pk_cols_quoted}, _row_hash AS prior_hash\n"
+        f"    SELECT {pk_prior_select}, _row_hash AS prior_hash\n"
         "    FROM delta_scan(?)\n"
         "    QUALIFY ROW_NUMBER() OVER (\n"
-        f"        PARTITION BY {pk_cols_quoted}\n"
-        "        ORDER BY _dlt_load_id DESC\n"
+        f"        PARTITION BY {pk_prior_partition}\n"
+        "        ORDER BY _extracted_at DESC\n"
         "    ) = 1\n"
         ")"
     )
 
     sql_incremental = (
         f"{projected_cte},\n{prior_cte}\n"
-        "SELECT p.* EXCLUDE () FROM projected_latest p\n"
+        "SELECT p.* FROM projected_latest p\n"
         f"LEFT JOIN prior USING ({pk_cols_quoted})\n"
         "WHERE p._row_hash IS DISTINCT FROM prior.prior_hash"
     )

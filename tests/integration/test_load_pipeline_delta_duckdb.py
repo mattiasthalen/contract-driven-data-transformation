@@ -83,11 +83,11 @@ def test_duckdb_path_first_load_writes_all_rows(
 
     from deltalake import DeltaTable
 
-    dt = DeltaTable(str(delta_workspace / "das_delta" / "das_x" / "products"))
+    dt = DeltaTable(str(delta_workspace / "das_delta" / "das__x" / "products"))
     df = dt.to_pyarrow_table().to_pylist()
-    df_sorted = sorted(df, key=lambda r: r["ProductId"])
-    assert [r["ProductId"] for r in df_sorted] == [1, 2]
-    assert df_sorted[0]["Name"] == "Widget"
+    df_sorted = sorted(df, key=lambda r: r["product_id"])
+    assert [r["product_id"] for r in df_sorted] == [1, 2]
+    assert df_sorted[0]["name"] == "Widget"
     assert "_row_hash" in df_sorted[0]
     assert "_extracted_at" in df_sorted[0]
     assert "_loaded_at" in df_sorted[0]
@@ -112,9 +112,9 @@ def test_duckdb_path_second_load_no_changes_is_noop(
 
     from deltalake import DeltaTable
 
-    dt = DeltaTable(str(delta_workspace / "das_delta" / "das_x" / "products"))
+    dt = DeltaTable(str(delta_workspace / "das_delta" / "das__x" / "products"))
     df = dt.to_pyarrow_table().to_pylist()
-    assert len([r for r in df if r["ProductId"] == 1]) == 1
+    assert len([r for r in df if r["product_id"] == 1]) == 1
 
 
 def test_duckdb_path_mutated_row_appears_once(
@@ -136,8 +136,8 @@ def test_duckdb_path_mutated_row_appears_once(
 
     from deltalake import DeltaTable
 
-    dt = DeltaTable(str(delta_workspace / "das_delta" / "das_x" / "products"))
+    dt = DeltaTable(str(delta_workspace / "das_delta" / "das__x" / "products"))
     df = dt.to_pyarrow_table().to_pylist()
-    pk_1_rows = [r for r in df if r["ProductId"] == 1]
+    pk_1_rows = [r for r in df if r["product_id"] == 1]
     assert len(pk_1_rows) == 2
-    assert {r["Name"] for r in pk_1_rows} == {"Widget", "Widget2"}
+    assert {r["name"] for r in pk_1_rows} == {"Widget", "Widget2"}
