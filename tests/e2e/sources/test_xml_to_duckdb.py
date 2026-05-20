@@ -87,7 +87,7 @@ def test_xml_to_duckdb_with_provenance(workspace: Path, cli_runner: CliRunner) -
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
         rows = db.execute(
-            'SELECT id, name, signup_month, source_file FROM "das__files".customers ' "ORDER BY id"
+            'SELECT id, name, signup_month, source_file FROM "das__files".customers ORDER BY id'
         ).fetchall()
     finally:
         db.close()

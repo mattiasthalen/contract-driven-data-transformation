@@ -62,6 +62,7 @@ dev = [
     "pyodbc>=5.0",
     "python-dotenv>=1.0",
     "openpyxl>=3.1",
+    "types-openpyxl>=3.1",
     "lxml>=5.2",
     "lxml-stubs>=0.5",
     "pyqvd>=2.3",
@@ -89,7 +90,16 @@ python_version = "3.12"
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pyodata.*", "testcontainers.*", "pyodbc", "fsspec", "fsspec.*"]
+# No stubs published for these third-party libs; revisit if that changes.
+module = [
+    "pyodata.*",
+    "testcontainers.*",
+    "pyodbc",
+    "fsspec",
+    "fsspec.*",
+    "pyqvd.*",
+    "adlfs.*",
+]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

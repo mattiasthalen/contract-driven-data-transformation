@@ -81,9 +81,7 @@ def build_paginator(pagination: dict[str, Any]) -> BasePaginator:
     ptype = pagination["type"]
     cls = PAGINATOR_REGISTRY.get(ptype)
     if cls is None:
-        raise ValueError(
-            f"unknown pagination type '{ptype}'. " f"Known: {sorted(PAGINATOR_REGISTRY)}"
-        )
+        raise ValueError(f"unknown pagination type '{ptype}'. Known: {sorted(PAGINATOR_REGISTRY)}")
     kwargs = {k: v for k, v in pagination.items() if k != "type"}
     return cls(**kwargs)
 

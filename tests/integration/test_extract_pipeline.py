@@ -146,9 +146,9 @@ def test_extract_writes_hive_partitioned_layout(workspace: Path, cli_runner: Cli
     today = datetime.now(UTC).date().isoformat()
     pattern = re.compile(rf"_extracted_on={today}$")
     parents = {f.parent.name for f in files}
-    assert any(
-        pattern.match(p) for p in parents
-    ), f"no file under _extracted_on={today}/ — found parents: {parents}"
+    assert any(pattern.match(p) for p in parents), (
+        f"no file under _extracted_on={today}/ — found parents: {parents}"
+    )
 
 
 def test_extract_plain_mode_emits_per_resource_lines(

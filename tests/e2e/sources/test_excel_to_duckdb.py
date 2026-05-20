@@ -17,7 +17,7 @@ from das_cli.cli import app
 
 def _stage_workbook(data_dir: Path) -> None:
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
 
     customers = wb.create_sheet("Customers")
     customers.append(["customer_id", "name", "signup_month"])
@@ -154,7 +154,7 @@ def test_xlsx_multi_sheet_to_duckdb_with_provenance(workspace: Path, cli_runner:
             'FROM "das__files".q1_2024__customers ORDER BY customer_id'
         ).fetchall()
         ords = db.execute(
-            'SELECT order_id, customer_id FROM "das__files".q1_2024__orders ' "ORDER BY order_id"
+            'SELECT order_id, customer_id FROM "das__files".q1_2024__orders ORDER BY order_id'
         ).fetchall()
     finally:
         db.close()

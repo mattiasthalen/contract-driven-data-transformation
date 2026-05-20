@@ -243,12 +243,12 @@ def test_ingest_forwards_resource_to_extract_and_load(
         assert rows == [(1, "A"), (2, "B")]
 
         tables = conn.execute(
-            "SELECT table_name FROM information_schema.tables " "WHERE table_schema = 'das__x'"
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'das__x'"
         ).fetchall()
         table_names = {t[0] for t in tables}
-        assert (
-            "orders" not in table_names
-        ), f"--resource should have excluded orders, got tables: {table_names}"
+        assert "orders" not in table_names, (
+            f"--resource should have excluded orders, got tables: {table_names}"
+        )
     finally:
         conn.close()
 
@@ -332,11 +332,11 @@ def test_ingest_extract_full_resets_cursor_and_load_full_replaces_table(
     assert loads_in_order[-1] == {1, 2}
 
     # load --full should leave exactly the two customers in the destination.
-    conn = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
+    duck = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
-        rows = conn.execute(
+        rows = duck.execute(
             'SELECT customer_id, name FROM "das__demo".customers ORDER BY customer_id'
         ).fetchall()
     finally:
-        conn.close()
+        duck.close()
     assert rows == [(1, "Ada"), (2, "Linus")], rows

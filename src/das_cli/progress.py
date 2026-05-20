@@ -5,6 +5,7 @@ See docs/superpowers/specs/2026-05-06-progress-bars-design.md.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -21,8 +22,6 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 from rich.progress import Progress as RichProgress
-
-from das_cli import output
 
 T = TypeVar("T")
 
@@ -61,7 +60,13 @@ class _SilentRenderer:
 
 
 class _PlainRenderer:
-    """Writes per-resource start/finish lines. Used for non-TTY stdout."""
+    """Writes per-resource start/finish lines. Used for non-TTY stdout.
+
+    Plain mode is by definition the non-Rich path, so it must not route
+    through ``das_cli.output`` (whose Rich helpers parse markup and
+    auto-highlight numbers, corrupting plain text and leaking ANSI). It
+    writes literal, unstyled lines itself.
+    """
 
     def __init__(self) -> None:
         self._started: set[str] = set()
@@ -70,16 +75,16 @@ class _PlainRenderer:
         if name in self._started:
             return
         self._started.add(name)
-        output.info(f"{name}: started")
+        print(f"{name}: started", file=sys.stdout)
 
     def tick(self, name: str, n: int) -> None:
         return
 
     def done(self, name: str, n: int) -> None:
-        output.info(f"{name}: {n} rows")
+        print(f"{name}: {n} rows", file=sys.stdout)
 
     def fail(self, name: str, n: int, exc: BaseException) -> None:
-        output.warn(f"{name}: FAILED after {n} rows")
+        print(f"{name}: FAILED after {n} rows", file=sys.stderr)
 
     def close(self) -> None:
         return

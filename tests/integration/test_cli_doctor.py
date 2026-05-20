@@ -158,7 +158,7 @@ def test_doctor_flags_unparseable_sql_endpoint(workspace: Path, cli_runner: CliR
     src_dir = workspace / "contracts" / "demo"
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(
-        "type: sql\n" "endpoint: not-a-url\n" "spec:\n  kind: sql\n" "auth:\n  type: none\n"
+        "type: sql\nendpoint: not-a-url\nspec:\n  kind: sql\nauth:\n  type: none\n"
     )
     result = cli_runner.invoke(app, ["doctor"])
     # exit code 6 == DOCTOR_FAILURE per src/das_cli/exit_codes.py

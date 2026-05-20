@@ -269,7 +269,7 @@ def test_logical_for_oracle_number_with_scale_maps_to_decimal() -> None:
 
     from das_cli.bootstrap.sql import _logical_for
 
-    col: Column[Any] = Column("amount", NUMBER(12, 2))
+    col: Column[Any] = Column("amount", NUMBER(12, 2))  # type: ignore[no-untyped-call]
     logical, physical = _logical_for(col)
     assert logical == "number"
     assert physical == "decimal(12,2)"
@@ -286,7 +286,7 @@ def test_logical_for_oracle_number_scale_zero_falls_through_to_integer() -> None
 
     from das_cli.bootstrap.sql import _logical_for
 
-    col: Column[Any] = Column("order_id", NUMBER(10, 0))
+    col: Column[Any] = Column("order_id", NUMBER(10, 0))  # type: ignore[no-untyped-call]
     logical, physical = _logical_for(col)
     assert logical == "integer"
     assert physical is None

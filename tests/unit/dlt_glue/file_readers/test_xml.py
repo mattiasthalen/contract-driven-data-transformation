@@ -104,7 +104,7 @@ def test_xpath_required() -> None:
     body = b"<root/>"
     fi = _FakeFileItem(body)
     sr = FilesystemSpecRef.model_validate({"kind": "filesystem", "format": "xml", "path": "*.xml"})
-    with pytest.raises(ValueError, match="xml reader requires spec_ref.xpath"):
+    with pytest.raises(ValueError, match=r"xml reader requires spec_ref\.xpath"):
         list(read_rows(fi, sr))
 
 

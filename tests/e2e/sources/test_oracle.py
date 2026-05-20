@@ -50,7 +50,7 @@ def _scope_to_seed_tables(workspace: Path, source_name: str) -> None:
     text = src_yml.read_text()
     text = text.replace(
         "spec:\n  kind: sql\n",
-        "spec:\n  kind: sql\n" "  tables:\n    - customers\n    - orders\n    - attachments\n",
+        "spec:\n  kind: sql\n  tables:\n    - customers\n    - orders\n    - attachments\n",
     )
     src_yml.write_text(text)
 

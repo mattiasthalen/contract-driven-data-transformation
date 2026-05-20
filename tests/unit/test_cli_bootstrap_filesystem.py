@@ -26,10 +26,7 @@ def _seed_workspace(root: Path, *, source_name: str = "files") -> Path:
     src_dir = root / "contracts" / source_name
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(
-        f"type: filesystem\n"
-        f"endpoint: {data_dir}\n"
-        "spec:\n  kind: filesystem\n"
-        "auth:\n  type: none\n"
+        f"type: filesystem\nendpoint: {data_dir}\nspec:\n  kind: filesystem\nauth:\n  type: none\n"
     )
     return src_dir
 
@@ -108,10 +105,7 @@ def test_filesystem_bootstrap_xml_with_xpath(tmp_path: Path) -> None:
     src_dir = tmp_path / "contracts" / "files"
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(
-        f"type: filesystem\n"
-        f"endpoint: {data_dir}\n"
-        "spec:\n  kind: filesystem\n"
-        "auth:\n  type: none\n"
+        f"type: filesystem\nendpoint: {data_dir}\nspec:\n  kind: filesystem\nauth:\n  type: none\n"
     )
 
     runner = CliRunner()
@@ -146,8 +140,7 @@ def test_filesystem_bootstrap_xml_without_xpath_fails(tmp_path: Path) -> None:
     src_dir = tmp_path / "contracts" / "files"
     src_dir.mkdir(parents=True)
     (src_dir / "_source.yml").write_text(
-        f"type: filesystem\nendpoint: {data_dir}\n"
-        "spec:\n  kind: filesystem\nauth:\n  type: none\n"
+        f"type: filesystem\nendpoint: {data_dir}\nspec:\n  kind: filesystem\nauth:\n  type: none\n"
     )
 
     runner = CliRunner()

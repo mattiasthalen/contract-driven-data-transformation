@@ -91,7 +91,7 @@ def test_emits_one_contract_per_sheet(tmp_path: Path) -> None:
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     ws_c = wb.create_sheet("Customers")
     ws_c.append(["id", "name"])
     ws_o = wb.create_sheet("Orders")
@@ -107,7 +107,7 @@ def test_xlsx_columns_taken_from_header(tmp_path: Path) -> None:
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     ws = wb.create_sheet("Customers")
     ws.append(["id", "name", "email"])
     ws.append([1, "Alice", "a@x"])
@@ -122,7 +122,7 @@ def test_xlsx_types_default_to_string(tmp_path: Path) -> None:
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     ws = wb.create_sheet("Customers")
     ws.append(["id", "name"])
     ws.append([1, "Alice"])
@@ -137,7 +137,7 @@ def test_xlsx_spec_ref_carries_sheet_and_filename(tmp_path: Path) -> None:
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     wb.create_sheet("Customers").append(["id"])
     wb.save(tmp_path / "Q1-Export.xlsx")
 
@@ -155,7 +155,7 @@ def test_xlsx_resource_name_is_workbook_stem_plus_sheet(tmp_path: Path) -> None:
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     wb.create_sheet("OrderItems").append(["id"])
     wb.save(tmp_path / "CustomerOrders.xlsx")
 
@@ -172,7 +172,7 @@ def test_xlsx_skips_empty_sheet(tmp_path: Path) -> None:
     import openpyxl
 
     wb = openpyxl.Workbook()
-    wb.remove(wb.active)
+    del wb["Sheet"]
     wb.create_sheet("Empty")
     wb.save(tmp_path / "wb.xlsx")
 

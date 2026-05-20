@@ -113,8 +113,7 @@ def test_csv_glob_to_duckdb_with_provenance(workspace: Path, cli_runner: CliRunn
     db = duckdb.connect(str(workspace / "test.duckdb"), read_only=True)
     try:
         rows = db.execute(
-            'SELECT customer_id, name, source_file FROM "das__files".customers '
-            "ORDER BY customer_id"
+            'SELECT customer_id, name, source_file FROM "das__files".customers ORDER BY customer_id'
         ).fetchall()
     finally:
         db.close()
