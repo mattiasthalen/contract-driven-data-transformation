@@ -123,9 +123,14 @@ toolchain, making `uv.lock` the single source of truth for versions:
 - `mypy` → `local` `language: system` hook running `uv run mypy .`. Drops the
   `mirrors-mypy` `v1.10.0` pin and the hand-curated `additional_dependencies`
   list (the full project env is now used).
-- `pytest-quick` pre-push hook expanded from `tests/unit` to
-  `tests/unit tests/integration`, matching CI's `test` job, so integration
-  regressions are caught before push.
+- pytest runs in two stages:
+  - **`pre-commit` stage** — `uv run pytest tests/unit -n auto` (parallelised
+    via `pytest-xdist`, already a dev dependency). The unit suite is ~20s
+    single-threaded; `-n auto` keeps the per-commit cost to a few seconds.
+    Catches unit regressions immediately.
+  - **`pre-push` stage** — `uv run pytest tests/unit tests/integration`,
+    matching CI's `test` job, so integration regressions are caught before
+    push.
 
 ## Alternatives considered
 
@@ -138,15 +143,16 @@ toolchain, making `uv.lock` the single source of truth for versions:
   mergeable.
 - **Defer mypy (issue marks §3 lower priority)** — rejected: leaving mypy red
   means it can never become a pre-commit gate, re-opening the same drift.
-- **Run pytest on every commit (`pre-commit` stage)** — rejected: too slow per
-  commit; `pre-push` is the right stage.
+- **Run the *integration* suite on every commit** — rejected: too slow per
+  commit. The unit suite does run per-commit, but parallelised with `-n auto`
+  to stay fast; integration stays at `pre-push`.
 
 ## Consequences
 
 - **Positive:** `main` goes green on `pytest` + `ruff check`; `mypy` becomes a
   clean gate; pre-commit structurally cannot drift from CI again.
-- **Negative:** `git push` is slower — the pre-push hook now runs the
-  integration suite, not just unit.
+- **Negative:** `git commit` runs the unit suite (a few seconds with
+  `-n auto`) and `git push` runs unit + integration — both slower than before.
 - **Neutral:** `mypy` overrides for `pyqvd`/`adlfs` silence those imports
   permanently; if stubs are published later the overrides can be removed.
 
