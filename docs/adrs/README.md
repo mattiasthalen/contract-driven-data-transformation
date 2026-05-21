@@ -12,7 +12,7 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0003 | P1 uses dlt's pipeline with `_data: json` blob pattern | Accepted |
 | 0004 | Append + row-hash change detection over SCD2 merge | Accepted |
 | 0005 | ODCS v3 for resource contracts; custom `_source.yml` for connection | Accepted |
-| 0006 | Bootstrap mix: custom OData parser, direct OpenAPI walker | Accepted |
+| 0006 | Bootstrap mix: custom OData parser, direct OpenAPI walker | Accepted (extended by ADR-0015) |
 | 0007 | Secrets via Jinja `env_var(...)` only — no `.dlt/secrets.toml` | Accepted |
 | 0008 | One P2 pipeline; one P1 pipeline per source | Accepted |
 | 0009 | dlt config flows via Python objects, not `.dlt/config.toml` | Accepted |
@@ -23,11 +23,11 @@ das-cli. See `../../CLAUDE.md` for lifecycle policy and authoring guidance.
 | 0014 | Per-resource `das.endpoint` for HTTP source resolution | Accepted |
 | 0015 | Extend OpenAPI bootstrap to walk `paths` | Accepted |
 | 0016 | Destination dispatch and pipeline-driven reads | Accepted (Decision B narrowed by ADR-0028 for the Delta destination) |
-| 0017 | Delta destination via filesystem alias | Accepted |
+| 0017 | Delta destination via filesystem alias | Accepted (cloud-Delta consequence superseded for Azure by ADR-0020) |
 | 0018 | SQL source via SQLAlchemy reflection | Accepted |
 | 0019 | `--full` semantics: split between extract and load | Accepted |
 | 0020 | Azure landing and Delta destination via fsspec + typed dlt credentials | Superseded by ADR-0021 |
-| 0021 | OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret | Accepted (rejected alternative reopened by ADR-0029 for load-time use) |
+| 0021 | OneLake DuckDB read-back via PROVIDER ACCESS_TOKEN secret | Supersedes ADR-0020 (rejected alternative reopened by ADR-0029 for load-time use) |
 | 0022 | File-based sources via a single `type: filesystem` umbrella | Accepted |
 | 0023 | Opt-in row-level provenance via `das.spec_ref.inject` | Accepted |
 | 0024 | OData EntitySet name persisted on `das.spec_ref` | Accepted (extended by ADR-0025) |

@@ -26,9 +26,11 @@ Before opening or merging a PR that adds, removes, or renumbers an ADR:
    with one already on `main`. If a collision exists, renumber the branch's
    ADR(s) before opening the PR (renumbering is allowed pre-merge per the
    lifecycle policy above).
-2. Run `head -1 docs/adrs/0*.md` and confirm every ADR file has a matching
-   row in `docs/adrs/README.md` whose title equals the file's `# NNNN.`
-   heading verbatim.
+2. Confirm every ADR file has a matching row in `docs/adrs/README.md`
+   whose title equals the file's `# NNNN.` heading verbatim AND whose
+   Status column equals the file's `- **Status:**` line verbatim. Quick
+   check: `head -1 docs/adrs/0*.md` for titles,
+   `grep '^- \*\*Status:\*\*' docs/adrs/0*.md` for statuses.
 3. Confirm `docs/adrs/README.md` has no rows referring to ADR numbers that
    don't exist as files.
 
